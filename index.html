@@ -1,0 +1,2407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>圣诞树粒子</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; overflow: hidden; color: #f7ecd2; background: #01030a;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #bg, #scene, #scene2d, #fg { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #bg { z-index: 0; }
+  #scene, #scene2d { z-index: 1; touch-action: none; cursor: pointer; }
+  #scene2d { display: none; }
+  #scene.dragging, #scene2d.dragging { cursor: grabbing; }
+  #fg { z-index: 2; pointer-events: none; }
+
+  /* ---------- intro veil + title ---------- */
+  #veil {
+    position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 1; will-change: opacity;
+    background:
+      radial-gradient(55% 38% at 50% 40%, rgba(246,196,83,.10), rgba(246,196,83,0) 70%),
+      radial-gradient(90% 70% at 50% 42%, rgba(2,6,14,.22), rgba(0,2,6,.96) 78%);
+  }
+  #titleCard {
+    position: fixed; inset: 0; z-index: 12; display: grid; place-content: center;
+    text-align: center; pointer-events: none; opacity: 0; padding: 0 20px; will-change: transform, opacity;
+  }
+  #titleCard .script {
+    font-family: "Great Vibes", "Cormorant Garamond", Georgia, serif; font-style: italic;
+    font-size: clamp(58px, 13.5vw, 138px); line-height: 1.12; margin: 0; font-weight: 400;
+    background: linear-gradient(100deg, #7a4d0d 0%, #c98f2a 18%, #f6d67c 34%, #fff8dc 47%, #eebd55 60%, #a8741c 80%, #ffe9a8 100%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 3px 18px rgba(246,196,83,.35));
+  }
+  #titleCard .rule {
+    width: min(340px, 62vw); height: 1px; margin: 18px auto 14px; position: relative;
+    background: linear-gradient(90deg, transparent, rgba(246,196,83,.95), transparent);
+  }
+  #titleCard .rule::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    background: #ffe9a8; box-shadow: 0 0 12px rgba(246,196,83,.9);
+  }
+  #titleCard .sub {
+    margin: 0; font-family: "Cormorant Garamond", Georgia, "Songti SC", serif; font-style: italic;
+    font-size: clamp(16px, 3.6vw, 22px); letter-spacing: .34em; text-indent: .34em; color: rgba(255,238,196,.92);
+    text-shadow: 0 2px 14px rgba(0,0,0,.9);
+  }
+  #skipBtn {
+    position: fixed; z-index: 13; right: 16px;
+    bottom: calc(20px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    min-height: 40px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(246,196,83,.45); background: rgba(8,14,24,.72);
+    color: rgba(255,238,196,.95); font-size: 13.5px; font-family: inherit;
+    transition: opacity .5s;
+  }
+  body.entered #skipBtn { opacity: 0; pointer-events: none; }
+
+  /* ---------- header / hint / controls (fade in after intro) ---------- */
+  /* controls truly do not exist during the opening; they fade in after the title */
+  .greet, .hint, .controls { display: none; }
+  body.entered .greet, body.entered .hint { display: block; animation: enterFade .9s ease both; }
+  body.entered .controls { display: flex; animation: enterFade .9s ease both; }
+  @keyframes enterFade { from { opacity: 0; } to { opacity: 1; } }
+  .greet {
+    position: fixed; top: max(16px, env(safe-area-inset-top, 0px)); left: 20px; z-index: 5;
+    text-shadow: 0 2px 18px rgba(0,0,0,.65);
+  }
+  .greet h1 {
+    margin: 0; font-family: "Great Vibes", Georgia, serif; font-weight: 400; font-style: italic;
+    font-size: clamp(34px, 5.4vw, 50px); line-height: 1.1;
+    background: linear-gradient(100deg, #a8741c, #f6d67c 32%, #fff8dc 50%, #e9b949 72%, #ffe9a8);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 10px rgba(0,0,0,.7));
+  }
+  .greet p {
+    margin: 2px 0 0; font-size: clamp(12px, 2.6vw, 15px); letter-spacing: .06em; color: rgba(255,238,196,.88);
+    pointer-events: auto; outline: none; border-radius: 6px; padding: 2px 4px; margin-left: -4px;
+  }
+  .greet p:focus { background: rgba(10,40,60,.7); box-shadow: 0 0 0 1px rgba(246,196,83,.55); }
+
+  .hint {
+    position: fixed; left: 50%; transform: translateX(-50%); z-index: 5;
+    bottom: calc(100px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background: rgba(2,7,14,.78); padding: 6px 14px; border-radius: 999px;
+    border: 1px solid rgba(246,196,83,.28); letter-spacing: .03em;
+    width: max-content; max-width: 92vw; text-align: center;
+    font-size: 13px; color: rgba(255,238,196,.92);
+  }
+  .hint { pointer-events: none; }
+
+  .controls {
+    position: fixed; left: 50%; transform: translateX(-50%); z-index: 10;
+    bottom: calc(20px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    gap: 8px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: 96vw;
+    padding: 8px; border-radius: 999px;
+    background: rgba(2, 7, 14, .82); border: 1px solid rgba(246,196,83,.30); backdrop-filter: blur(8px);
+    box-shadow: 0 12px 40px rgba(0,0,0,.5);
+  }
+  .controls button {
+    min-height: 44px; padding: 0 17px; border-radius: 999px; border: 1px solid rgba(246,196,83,.26);
+    background: rgba(12,20,32,.78);
+    color: rgba(255,244,214,.95); font-size: 14.5px; font-family: inherit; letter-spacing: .02em;
+    cursor: pointer; transition: background .2s, transform .15s, border-color .2s; white-space: nowrap;
+  }
+  .controls button:hover { background: rgba(38,32,18,.88); border-color: rgba(246,196,83,.55); }
+  .controls button:active { transform: scale(.96); }
+  .controls button.primary {
+    background: linear-gradient(135deg, #9a6a16, #e9b949 38%, #ffe9a8 55%, #d9a62e 78%, #b57e1e);
+    border-color: rgba(255,233,168,.85); box-shadow: inset 0 1px 0 rgba(255,248,220,.8), 0 4px 16px rgba(217,166,46,.35);
+    color: #2a1a02; font-weight: 700;
+  }
+  .controls button.on { background: rgba(255, 201, 92, .28); border-color: rgba(255,217,122,.85); color: #ffe9b8; }
+
+  /* ---------- golden memory balls ---------- */
+  #balls { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+  .ball {
+    position: absolute; left: 0; top: 0; padding: 0; border: none; background: none;
+    border-radius: 50%; cursor: pointer; pointer-events: none; will-change: transform;
+    opacity: 0; visibility: hidden; contain: layout style;
+  }
+  .ball .orb {
+    display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; position: relative;
+    border: 2.5px solid rgba(246,196,83,.95);
+    box-shadow: 0 0 16px rgba(246,196,83,.55), inset 0 0 0 1px rgba(255,248,220,.75),
+                inset 0 0 14px rgba(255,220,140,.5), inset 0 -14px 22px rgba(150,100,10,.45),
+                0 8px 20px rgba(0,0,0,.5);
+    background: #123;
+  }
+  .ball img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .ball .orb::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background:
+      radial-gradient(34% 26% at 29% 20%, rgba(255,255,255,.85), rgba(255,255,255,0) 70%),
+      radial-gradient(16% 10% at 68% 82%, rgba(255,233,168,.5), rgba(255,233,168,0) 70%),
+      radial-gradient(120% 120% at 50% 115%, rgba(181,126,30,.55), rgba(181,126,30,0) 55%),
+      radial-gradient(105% 105% at 50% 50%, rgba(0,0,0,0) 78%, rgba(120,78,8,.38) 100%);
+  }
+  .ball.selected .orb {
+    border-color: #ffe9a8;
+    box-shadow: 0 0 22px rgba(255,217,122,.9), inset 0 0 18px rgba(255,230,160,.65), 0 10px 24px rgba(0,0,0,.5);
+  }
+  .ball .halo {
+    position: absolute; inset: -14%; border-radius: 50%; opacity: 0; pointer-events: none;
+    border: 1.5px dashed rgba(255,233,168,.85);
+    transition: opacity .3s;
+  }
+  .ball.selected .halo { opacity: 1; animation: haloSpin 9s linear infinite; }
+  @keyframes haloSpin { to { transform: rotate(360deg); } }
+  #ballLabel {
+    position: fixed; left: 0; top: 0; z-index: 7; pointer-events: none; opacity: 0;
+    transform: translate(-50%, 0); white-space: nowrap;
+    background: rgba(24,16,2,.82); border: 1px solid rgba(246,196,83,.6); color: #ffeec4;
+    padding: 5px 13px; border-radius: 999px; font-size: 13px; letter-spacing: .04em;
+    transition: opacity .35s; will-change: transform;
+  }
+
+  /* ---------- opened photo ---------- */
+  .card-wrap {
+    position: fixed; inset: 0; z-index: 9; display: grid; place-items: center;
+    pointer-events: none; opacity: 0; transition: opacity .4s;
+    background: radial-gradient(70% 60% at 50% 46%, rgba(3,8,16,0), rgba(2,5,11,.55) 100%);
+  }
+  .card-wrap.show { opacity: 1; pointer-events: auto; }
+  .card {
+    width: min(430px, 86vw); margin: 0; position: relative; border-radius: 16px; padding: 12px 12px 8px;
+    background: linear-gradient(160deg, #fffaf0, #f7ecd2 60%, #efe0ba);
+    box-shadow: 0 34px 90px rgba(0,0,0,.7), 0 0 56px rgba(246,196,83,.38),
+                inset 0 0 0 1px rgba(181,126,30,.55), inset 0 0 0 5px rgba(255,250,240,.9),
+                inset 0 0 0 6px rgba(201,143,42,.45);
+    transform: rotate(-1.6deg);
+  }
+  .card .photo {
+    position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3.15; background: #0a2438;
+    box-shadow: inset 0 0 0 2px rgba(246,196,83,.65);
+    touch-action: pan-y;
+  }
+  .card .photo img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .card .photo::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, rgba(255,255,255,.16), rgba(255,255,255,0) 42%);
+  }
+  .card figcaption {
+    text-align: center; padding: 11px 34px 7px; font-size: 16.5px; letter-spacing: .08em; color: #5a4310;
+    font-family: "Cormorant Garamond", Georgia, "Songti SC", serif; font-style: italic; font-weight: 600;
+    outline: none; border-radius: 6px;
+  }
+  .card figcaption:focus { background: #f3ecd9; }
+  .card .close, .card .nav {
+    position: absolute; z-index: 2; border: none; cursor: pointer; color: #fff; line-height: 1;
+    box-shadow: 0 6px 18px rgba(0,0,0,.4);
+  }
+  .card .close {
+    top: -15px; right: -15px; width: 40px; height: 40px; border-radius: 50%;
+    background: linear-gradient(145deg, #e9b949, #b57e1e); font-size: 17px;
+  }
+  .card .nav {
+    top: 42%; width: 38px; height: 38px; border-radius: 50%; font-size: 19px;
+    background: rgba(24,16,2,.78); border: 1px solid rgba(246,196,83,.7); color: #ffeec4;
+  }
+  .card .nav.prev { left: -16px; }
+  .card .nav.next { right: -16px; }
+  .card .count {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: -30px;
+    color: rgba(255,238,196,.92); font-size: 12.5px; letter-spacing: .22em; text-shadow: 0 1px 8px #000;
+  }
+
+  /* ---------- camera preview: small, bottom-right, collapsible ---------- */
+  .cam-wrap {
+    position: fixed; right: 12px; z-index: 11; width: 168px; aspect-ratio: 16 / 9;
+    bottom: calc(96px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    border-radius: 14px; overflow: hidden; display: none; background: #000;
+    border: 1.5px solid rgba(246,196,83,.65);
+    box-shadow: 0 10px 30px rgba(0,0,0,.55); opacity: .96;
+  }
+  .cam-wrap.show { display: block; }
+  .cam-wrap video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; transform: scaleX(-1);
+  }
+  .cam-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .gesture-state {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    padding: 3px 6px; text-align: center; font-size: 11.5px; font-weight: 600; line-height: 1.35;
+    color: #ffeec4; background: rgba(10,8,2,.68); text-shadow: 0 1px 6px #000;
+  }
+  .gesture-state.hit { color: #fff3c4; background: rgba(90,62,6,.78); }
+  #camCollapse {
+    position: absolute; top: 5px; left: 5px; z-index: 3; min-width: 30px; height: 26px;
+    padding: 0 8px; border-radius: 999px; border: 1px solid rgba(246,196,83,.7);
+    background: rgba(10,8,2,.72); color: #ffeec4; font-size: 12px; font-family: inherit; cursor: pointer;
+  }
+  .cam-wrap.collapsed {
+    width: auto; aspect-ratio: auto; height: 38px; border-radius: 999px;
+    bottom: calc(88px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  }
+  .cam-wrap.collapsed video, .cam-wrap.collapsed canvas, .cam-wrap.collapsed .gesture-state { display: none; }
+  .cam-wrap.collapsed #camCollapse {
+    position: static; height: 38px; min-width: 0; padding: 0 14px; border: none; background: rgba(24,16,2,.9);
+    font-size: 13px; white-space: nowrap;
+  }
+
+  .toast {
+    position: fixed; left: 50%; top: 15%; transform: translate(-50%, -8px); z-index: 14;
+    background: rgba(24,16,2,.92); border: 1px solid rgba(246,196,83,.55); color: #ffeec4;
+    padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none;
+    transition: opacity .3s, transform .3s; max-width: 90vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 560px) {
+    .controls { border-radius: 26px; padding: 7px; gap: 6px; }
+    .controls button { padding: 0 12px; font-size: 13.5px; min-height: 42px; }
+    .hint { bottom: calc(150px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); font-size: 12.5px; }
+    .greet { left: 16px; }
+    .cam-wrap {
+      width: 126px;
+      bottom: calc(196px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    }
+    .cam-wrap.collapsed {
+      bottom: calc(150px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    }
+    .card .nav.prev { left: -8px; }
+    .card .nav.next { right: -8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ball.selected .halo { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<canvas id="scene" aria-label="粒子圣诞树，点击散开成记忆球，拖动旋转"></canvas>
+<canvas id="scene2d" aria-hidden="true"></canvas>
+<canvas id="fg" aria-hidden="true"></canvas>
+<div id="veil" aria-hidden="true"></div>
+
+<div id="balls" aria-label="金色记忆球"></div>
+<div id="ballLabel" aria-hidden="true"></div>
+
+<header class="greet">
+  <h1>Merry Christmas</h1>
+  <p id="blessing" contenteditable="true" spellcheck="false" title="点这里可以改祝福语">圣诞快乐，愿你被这个冬天温柔以待</p>
+</header>
+
+<div class="hint" id="hint">张开手掌，让圣诞树散成满屏记忆球</div>
+
+<div class="card-wrap" id="cardWrap" aria-hidden="true">
+  <figure class="card" id="photoCard">
+    <button class="close" id="cardClose" aria-label="合上照片">✕</button>
+    <button class="nav prev" id="cardPrev" aria-label="上一张">‹</button>
+    <button class="nav next" id="cardNext" aria-label="下一张">›</button>
+    <div class="photo" id="photoBox"><img id="photoImg" alt="记忆球里的照片" decoding="async" /></div>
+    <figcaption id="caption" contenteditable="true" spellcheck="false" title="点这里可以改文字">雪夜小镇</figcaption>
+    <div class="count" id="photoCount">1 / 10</div>
+  </figure>
+</div>
+
+<div class="cam-wrap" id="camWrap">
+  <video id="cam" playsinline muted></video>
+  <canvas id="camOverlay"></canvas>
+  <button id="camCollapse" aria-label="折叠摄像头预览">—</button>
+  <div class="gesture-state" id="gestureState">把手放进框里</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<div id="titleCard" aria-hidden="true">
+  <p class="script">Merry Christmas</p>
+  <div class="rule"></div>
+  <p class="sub">愿所有美好 · 如约而至</p>
+</div>
+<button id="skipBtn">跳过开场 ›</button>
+
+<nav class="controls" aria-label="圣诞树控制">
+  <button id="toggleBtn" class="primary">张开手掌 · 散开</button>
+  <button id="photoBtn">记忆球</button>
+  <button id="gestureBtn">摄像头手势</button>
+  <button id="uploadBtn">换上我们的照片</button>
+  <button id="musicBtn">音乐</button>
+</nav>
+<input type="file" id="fileInput" accept="image/*" multiple hidden />
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var bgCanvas = $("bg"), canvas = $("scene"), canvas2d = $("scene2d"), fgCanvas = $("fg");
+  var bgCtx = bgCanvas.getContext("2d", { alpha: false });
+  var fgCtx = fgCanvas.getContext("2d", { alpha: true, desynchronized: true });
+  var ctx2d = null;
+  var hint = $("hint"), toggleBtn = $("toggleBtn"), photoBtn = $("photoBtn"), toastEl = $("toast");
+  var veil = $("veil"), titleCard = $("titleCard");
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /* ---- adaptive quality: real-device frame rate wins over pixel count ---- */
+  var IS_PHONE = Math.min(window.innerWidth || 999, window.innerHeight || 999) < 620;
+  var LOW_END = (navigator.hardwareConcurrency || 8) <= 4
+    || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+  var DPR_CAP = IS_PHONE ? (LOW_END ? 1.25 : 1.5) : 1.75;
+  // step down: first fewer particles (free), then lower pixel ratio
+  // degrade snow / foreground detail / pixel ratio first; the tree's own
+  // particles are the last thing cut, and never below two-thirds, so the
+  // cone silhouette stays full and fluffy even on a struggling phone
+  var QUALITY = [
+    { dpr: DPR_CAP, draw: 1,    snow: 1,    detail: 2 },
+    { dpr: IS_PHONE ? Math.min(DPR_CAP, 1.25) : DPR_CAP, draw: 0.92, snow: 0.62, detail: 1 },
+    { dpr: Math.min(DPR_CAP, 1.15), draw: 0.80, snow: 0.42, detail: 1 },
+    { dpr: 1,       draw: 0.68, snow: 0.28, detail: 1 }
+  ];
+  var qualityStep = (IS_PHONE && LOW_END) ? 1 : 0;
+  var drawFrac = QUALITY[qualityStep].draw;
+  var snowFrac = QUALITY[qualityStep].snow;
+  var fgDetail = QUALITY[qualityStep].detail;
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function clamp01(v) { return clamp(v, 0, 1); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smooth(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
+  function easeIO(t) { t = clamp01(t); return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function rr(g, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y); g.arcTo(x + w, y, x + w, y + r, r);
+    g.lineTo(x + w, y + h - r); g.arcTo(x + w, y + h, x + w - r, y + h, r);
+    g.lineTo(x + r, y + h); g.arcTo(x, y + h, x, y + h - r, r);
+    g.lineTo(x, y + r); g.arcTo(x, y, x + r, y, r);
+    g.closePath();
+  }
+
+  var W = 0, H = 0, DPR = 1, BG_DPR = 1, FG_DPR = 1, S = 1, CX = 0, CY = 0;
+  var ballBaseSize = 72;
+  var staticBg = null, auroraLayer = null, vignetteLayer = null;
+
+  /* ================= default memory photos (illustrated scenes) ================= */
+  function sceneSVG(motif, sky1, sky2, accent) {
+    var stars = "", seed = motif.length * 37 + sky1.charCodeAt(1);
+    for (var i = 0; i < 42; i++) {
+      seed = (seed * 9301 + 49297) % 233280;
+      var sx = (seed / 233280) * 400;
+      seed = (seed * 9301 + 49297) % 233280;
+      var sy = (seed / 233280) * 190;
+      stars += '<circle cx="' + sx.toFixed(0) + '" cy="' + sy.toFixed(0) + '" r="' + (1 + (i % 3) * 0.7) + '" fill="#fff" opacity="' + (0.35 + (i % 5) * 0.13) + '"/>';
+    }
+    var body = "";
+    if (motif === "tree") {
+      body = '<path d="M200 58 L244 152 L228 152 L262 224 L242 224 L276 292 L124 292 L158 224 L138 224 L172 152 L156 152 Z" fill="#0e6b4a"/>'
+        + '<path d="M200 58 L244 152 L228 152 L262 224 L242 224 L276 292 L200 292 Z" fill="#0a573c"/>'
+        + '<rect x="190" y="292" width="20" height="26" rx="3" fill="#6b4429"/>'
+        + '<path d="M200 30 l6 14 15 2 -11 10 3 15 -13 -8 -13 8 3 -15 -11 -10 15 -2 Z" fill="#ffd95e"/>'
+        + '<path d="M162 146 Q200 170 240 146 M146 214 Q200 244 256 214 M134 274 Q200 306 268 274" stroke="' + accent + '" stroke-width="4" fill="none" stroke-linecap="round"/>'
+        + '<circle cx="186" cy="128" r="7" fill="#ff5a6e"/><circle cx="220" cy="160" r="7" fill="#ffd95e"/><circle cx="172" cy="196" r="8" fill="#5ec8ff"/><circle cx="234" cy="208" r="8" fill="#ff8fb3"/><circle cx="200" cy="242" r="8" fill="#ffd95e"/><circle cx="158" cy="256" r="7" fill="#ff5a6e"/><circle cx="248" cy="262" r="7" fill="#7dffcb"/>';
+    } else if (motif === "snowman") {
+      body = '<circle cx="200" cy="268" r="58" fill="#f4fbff"/><circle cx="200" cy="186" r="42" fill="#ffffff"/><circle cx="200" cy="122" r="30" fill="#ffffff"/>'
+        + '<circle cx="189" cy="116" r="4" fill="#223"/><circle cx="211" cy="116" r="4" fill="#223"/>'
+        + '<path d="M200 124 L232 132 L200 138 Z" fill="#ff8c42"/>'
+        + '<path d="M186 140 Q200 150 214 140" stroke="#c44" stroke-width="3" fill="none" stroke-linecap="round"/>'
+        + '<rect x="168" y="86" width="64" height="12" rx="5" fill="#22314a"/><rect x="180" y="46" width="40" height="44" rx="5" fill="#22314a"/><rect x="180" y="76" width="40" height="10" fill="' + accent + '"/>'
+        + '<rect x="172" y="146" width="56" height="16" rx="8" fill="' + accent + '"/><rect x="214" y="158" width="16" height="44" rx="7" fill="' + accent + '"/>'
+        + '<circle cx="200" cy="182" r="5" fill="#223"/><circle cx="200" cy="206" r="5" fill="#223"/><circle cx="200" cy="256" r="6" fill="#223"/><circle cx="200" cy="282" r="6" fill="#223"/>'
+        + '<path d="M162 190 L108 150 M110 152 L96 132 M112 150 L92 150 M238 190 L292 146 M290 148 L306 128 M288 146 L308 144" stroke="#6b4429" stroke-width="7" stroke-linecap="round" fill="none"/>';
+    } else if (motif === "deer") {
+      body = '<circle cx="306" cy="76" r="40" fill="#fff3cf"/><circle cx="292" cy="66" r="36" fill="' + sky1 + '" opacity=".55"/>'
+        + '<path d="M120 300 L150 210 L196 196 L252 206 L286 238 L300 300 L272 300 L252 256 L196 248 L168 300 Z" fill="#101c2c"/>'
+        + '<path d="M252 206 L292 158 L322 166 L306 196 L282 226 Z" fill="#101c2c"/>'
+        + '<path d="M300 160 L318 104 M318 104 L300 84 M318 104 L342 88 M310 132 L288 118 M312 128 L336 120" stroke="#101c2c" stroke-width="8" stroke-linecap="round" fill="none"/>'
+        + '<path d="M292 164 L282 112 M282 112 L262 94 M282 112 L300 90" stroke="#101c2c" stroke-width="7" stroke-linecap="round" fill="none"/>'
+        + '<circle cx="322" cy="172" r="7" fill="#ff5a6e"/>'
+        + '<path d="M70 300 L96 226 L122 300 Z M292 300 L316 238 L340 300 Z" fill="#0a2c22"/>';
+    } else if (motif === "gift") {
+      body = '<rect x="118" y="168" width="164" height="132" rx="10" fill="' + accent + '"/>'
+        + '<rect x="104" y="128" width="192" height="48" rx="10" fill="' + accent + '"/>'
+        + '<rect x="104" y="128" width="192" height="16" rx="8" fill="#ffffff" opacity=".22"/>'
+        + '<rect x="186" y="128" width="28" height="172" fill="#ffd95e"/>'
+        + '<ellipse cx="168" cy="112" rx="36" ry="20" fill="none" stroke="#ffd95e" stroke-width="13" transform="rotate(-24 168 112)"/>'
+        + '<ellipse cx="234" cy="112" rx="36" ry="20" fill="none" stroke="#ffd95e" stroke-width="13" transform="rotate(24 234 112)"/>'
+        + '<circle cx="201" cy="124" r="14" fill="#ffe9a8"/>'
+        + '<rect x="56" y="238" width="62" height="58" rx="7" fill="#1f7a8c"/><rect x="80" y="238" width="13" height="58" fill="#fff3cf"/>'
+        + '<rect x="292" y="252" width="54" height="46" rx="7" fill="#7a4fa3"/><rect x="313" y="252" width="12" height="46" fill="#ff8fb3"/>';
+    } else if (motif === "wreath") {
+      var leaves = "";
+      for (var k = 0; k < 26; k++) {
+        var a = k / 26 * Math.PI * 2;
+        leaves += '<circle cx="' + (200 + Math.cos(a) * 92).toFixed(0) + '" cy="' + (178 + Math.sin(a) * 92).toFixed(0) + '" r="' + (24 + (k % 3) * 5) + '" fill="' + (k % 2 ? "#0e6b4a" : "#12875c") + '"/>';
+      }
+      body = leaves
+        + '<circle cx="200" cy="178" r="66" fill="' + sky2 + '"/>'
+        + '<circle cx="138" cy="118" r="9" fill="#ff5a6e"/><circle cx="262" cy="112" r="9" fill="#ffd95e"/><circle cx="282" cy="196" r="9" fill="#ff5a6e"/><circle cx="120" cy="220" r="9" fill="#ffd95e"/><circle cx="200" cy="84" r="9" fill="#ff8fb3"/>'
+        + '<path d="M200 262 L158 226 Q132 252 158 282 L200 292 L242 282 Q268 252 242 226 Z" fill="' + accent + '"/><circle cx="200" cy="262" r="13" fill="#ffd95e"/>';
+    } else if (motif === "house") {
+      body = '<rect x="118" y="178" width="164" height="122" rx="6" fill="#5a3a28"/>'
+        + '<path d="M96 186 L200 96 L304 186 Z" fill="#63323a"/><path d="M96 186 L200 96 L304 186 L288 186 L200 112 L112 186 Z" fill="#ffffff" opacity=".85"/>'
+        + '<rect x="252" y="106" width="26" height="52" fill="#6b4a36"/><ellipse cx="268" cy="88" rx="16" ry="11" fill="#fff" opacity=".75"/><ellipse cx="282" cy="64" rx="21" ry="14" fill="#fff" opacity=".55"/>'
+        + '<rect x="140" y="206" width="40" height="40" rx="4" fill="#ffd95e"/><rect x="222" y="206" width="40" height="40" rx="4" fill="#ffe9a8"/>'
+        + '<path d="M160 206 V246 M140 226 H180 M242 206 V246 M222 226 H262" stroke="#5a3a28" stroke-width="5"/>'
+        + '<rect x="186" y="238" width="32" height="62" rx="14" fill="#2e1c12"/><circle cx="202" cy="222" r="17" fill="none" stroke="#12875c" stroke-width="9"/><circle cx="202" cy="222" r="4" fill="#ff5a6e"/>'
+        + '<path d="M52 300 L84 208 L116 300 Z M292 300 L322 222 L352 300 Z" fill="#0a4630"/>';
+    } else if (motif === "bell") {
+      body = '<path d="M200 66 Q262 96 262 188 Q262 238 292 258 L108 258 Q138 238 138 188 Q138 96 200 66 Z" fill="#f2c14e"/>'
+        + '<path d="M200 66 Q262 96 262 188 Q262 238 292 258 L200 258 Z" fill="#d9a62e"/>'
+        + '<ellipse cx="168" cy="150" rx="20" ry="52" fill="#fff3c4" opacity=".65" transform="rotate(14 168 150)"/>'
+        + '<rect x="100" y="252" width="200" height="20" rx="10" fill="#b57e1e"/><circle cx="200" cy="292" r="19" fill="#e9b949"/>'
+        + '<circle cx="200" cy="58" r="17" fill="none" stroke="#ffd95e" stroke-width="10"/>'
+        + '<path d="M200 44 L138 14 Q112 44 142 66 L200 66 L258 66 Q288 44 262 14 Z" fill="' + accent + '"/>'
+        + '<path d="M96 300 Q200 268 304 300" stroke="#12875c" stroke-width="13" fill="none" stroke-linecap="round"/>'
+        + '<circle cx="130" cy="290" r="9" fill="#ff5a6e"/><circle cx="270" cy="290" r="9" fill="#ff5a6e"/>';
+    } else if (motif === "candy") {
+      body = '<path d="M176 300 L176 128 Q176 62 238 62 Q298 62 298 122 Q298 176 246 176" fill="none" stroke="#ffffff" stroke-width="52" stroke-linecap="round"/>'
+        + '<path d="M176 300 L176 128 Q176 62 238 62 Q298 62 298 122 Q298 176 246 176" fill="none" stroke="' + accent + '" stroke-width="52" stroke-dasharray="34 40" stroke-linecap="butt"/>'
+        + '<path d="M96 300 L96 190 Q96 146 138 146 Q176 146 176 186" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round"/>'
+        + '<path d="M96 300 L96 190 Q96 146 138 146 Q176 146 176 186" fill="none" stroke="#1f9d74" stroke-width="34" stroke-dasharray="24 30"/>'
+        + '<circle cx="316" cy="252" r="34" fill="#ff8fb3"/><path d="M292 232 Q316 252 340 232 M292 272 Q316 252 340 272" stroke="#fff" stroke-width="8" fill="none"/>';
+    } else if (motif === "aurora") {
+      body = '<path d="M-10 118 Q110 40 220 92 T430 62 L430 130 Q300 176 180 128 T-10 168 Z" fill="#2effa8" opacity=".34"/>'
+        + '<path d="M-10 152 Q130 76 250 124 T430 100 L430 158 Q290 208 160 160 T-10 198 Z" fill="#40e0ff" opacity=".26"/>'
+        + '<path d="M0 286 L66 198 L118 254 L184 178 L252 256 L318 202 L400 272 L400 340 L0 340 Z" fill="#0a2c44"/>'
+        + '<path d="M176 300 L200 232 L224 300 Z M96 304 L114 252 L132 304 Z M272 304 L290 254 L308 304 Z" fill="#06231a"/>'
+        + '<circle cx="200" cy="252" r="5" fill="#ffd95e"/><circle cx="114" cy="274" r="4" fill="#ff8fb3"/><circle cx="290" cy="276" r="4" fill="#7dffcb"/>';
+    } else {
+      body = '<circle cx="200" cy="168" r="86" fill="' + accent + '" opacity=".9"/>'
+        + '<path d="M200 62 l16 40 43 3 -33 28 10 42 -36 -24 -36 24 10 -42 -33 -28 43 -3 Z" fill="#ffd95e"/>'
+        + '<path d="M60 300 L96 216 L132 300 Z M268 300 L304 216 L340 300 Z" fill="#0a4630"/>';
+    }
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340">'
+      + '<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + sky1 + '"/><stop offset="1" stop-color="' + sky2 + '"/></linearGradient>'
+      + '<radialGradient id="g" cx=".5" cy=".46" r=".58"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".5"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient></defs>'
+      + '<rect width="400" height="340" fill="url(#s)"/>' + stars
+      + '<circle cx="200" cy="168" r="168" fill="url(#g)"/>'
+      + '<ellipse cx="200" cy="326" rx="250" ry="46" fill="#e8f4fb"/>'
+      + body + '</svg>';
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  var BALL_N = 10;
+  var photos = [
+    { src: sceneSVG("tree", "#071c33", "#155e63", "#ffd95e"), caption: "雪夜圣诞树" },
+    { src: sceneSVG("snowman", "#0a2440", "#2a6b8c", "#d63a4e"), caption: "雪人朋友" },
+    { src: sceneSVG("deer", "#06182e", "#173f5e", "#ff5a6e"), caption: "麋鹿与月" },
+    { src: sceneSVG("gift", "#160f33", "#4a2a63", "#c22f47"), caption: "树下的礼物" },
+    { src: sceneSVG("wreath", "#07231c", "#14524a", "#d63a4e"), caption: "圣诞花环" },
+    { src: sceneSVG("house", "#0a1e38", "#31597e", "#ffd95e"), caption: "暖光小屋" },
+    { src: sceneSVG("bell", "#1c1030", "#54386e", "#c22f47"), caption: "铃铛与彩带" },
+    { src: sceneSVG("candy", "#101c3a", "#5e2a4a", "#e63a5e"), caption: "糖果拐杖" },
+    { src: sceneSVG("aurora", "#030b18", "#0d3550", "#2effa8"), caption: "极光之夜" },
+    { src: sceneSVG("star", "#140f30", "#3a2a63", "#7a4fa3"), caption: "星光许愿" }
+  ];
+
+  /* ================= particles ================= */
+  var PALETTE = {
+    // reference art: the tree itself is warm gold / champagne / cream light
+    green: ["#ffd98a", "#ffe9a8", "#fff6d8", "#f6c453", "#ffeec4", "#fffaf0", "#f2d492", "#ffdf9e"],
+    snowTip: ["#fffaf0", "#fff3c4", "#ffeec4"],
+    light: ["#fff8dc", "#ffe9a8", "#fff3c4", "#ffd98a", "#ffffff"],
+    ornament: ["#c94f5e", "#e8a7b8", "#7fb7c9", "#b78bff", "#e0a458", "#8fd0bd", "#ffd95e", "#d98cb3"],
+    ribbon: ["#f6c453", "#fff0c8", "#e8a7b8"]
+  };
+  function pick(a) { return a[(Math.random() * a.length) | 0]; }
+  function hexRgb(hex) {
+    return [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
+  }
+
+  var TREE_H = 600, BASE_R = 186;
+  function treeRadius(t) {
+    var tier = 0.90 + 0.10 * ((t * 6.5) % 1);
+    return BASE_R * Math.pow(t, 0.98) * tier + 2;
+  }
+  function treePoint(surface) {
+    // t=1 is the wide base: density per row must grow with the cone's width,
+    // so foliage uses ~sqrt distribution or the lower half reads as sparse
+    var t = Math.pow(Math.random(), surface ? 0.60 : 0.50);
+    var radius = treeRadius(t);
+    var ang = Math.random() * Math.PI * 2;
+    // bright dense core, breathable sparse outer layer (fluffy light, not a solid cone)
+    var r = surface ? radius * (0.97 + Math.random() * 0.10)
+      : radius * (Math.random() < 0.40
+          ? Math.pow(Math.random(), 1.20) * 0.58
+          : 0.42 + 0.58 * Math.pow(Math.random(), 0.72));
+    return { x: Math.cos(ang) * r, y: -TREE_H / 2 + t * TREE_H, z: Math.sin(ang) * r, t: t };
+  }
+  function scatterPoint() {
+    // ordered shell: points spread over a sphere + a film ring, fills the screen
+    var u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2;
+    var ring = Math.random() < 0.22;
+    var rad = ring ? 415 : 300 + Math.pow(Math.random(), 0.7) * 150;
+    var s = Math.sqrt(1 - u * u);
+    if (ring) {
+      var a2 = Math.random() * Math.PI * 2;
+      return { x: Math.cos(a2) * rad, y: Math.sin(a2) * rad * 0.34 + (Math.random() - 0.5) * 26, z: Math.sin(a2) * rad * 0.94 };
+    }
+    return { x: s * Math.cos(th) * rad, y: u * rad * 0.92, z: s * Math.sin(th) * rad };
+  }
+  function groundPoint() {
+    var a = Math.random() * Math.PI * 2, r = 350 * Math.sqrt(Math.random());
+    var z = Math.sin(a) * r * 0.52;
+    return { x: Math.cos(a) * r, y: 302 + z * 0.14 + (Math.random() - 0.5) * 7, z: z };
+  }
+
+  var particles = [];
+  // kind: 0 foliage 1 light 2 bauble 3 gift 4 trunk 5 ribbon 6 star 7 candy 8 snow-dust
+  function addParticle(tp, kind, color, size) {
+    var sp = scatterPoint(), gp = groundPoint();
+    particles.push({
+      tx: tp.x, ty: tp.y, tz: tp.z, sx: sp.x, sy: sp.y, sz: sp.z, gx: gp.x, gy: gp.y, gz: gp.z,
+      kind: kind, color: color, size: size,
+      delay: Math.random(), treeT: tp.t, phase: Math.random() * Math.PI * 2
+    });
+  }
+  var DENSITY = IS_PHONE ? (LOW_END ? 0.58 : 0.68) : 0.9;
+  function nCount(n) { return Math.round(n * DENSITY); }
+  var i;
+  for (i = 0; i < nCount(17500); i++) {
+    var fp = treePoint(false);
+    addParticle(fp, 0, pick(PALETTE.green), (2.3 + Math.random() * 2.7) * (0.80 + 0.48 * fp.t));
+  }
+  for (i = 0; i < nCount(1000); i++) addParticle(treePoint(true), 8, pick(PALETTE.snowTip), 1.5 + Math.random() * 2.1);
+  for (i = 0; i < nCount(1200); i++) addParticle(treePoint(true), 1, pick(PALETTE.light), 2.0 + Math.random() * 2.4);
+  for (i = 0; i < nCount(190); i++) addParticle(treePoint(true), 2, pick(PALETTE.ornament), 4.6 + Math.random() * 3.4);
+  for (i = 0; i < nCount(42); i++) addParticle(treePoint(true), 3, pick(PALETTE.ornament), 4.0 + Math.random() * 2.2);
+  for (i = 0; i < nCount(70); i++) addParticle(treePoint(true), 6, pick(["#ffd95e", "#ffe9a8", "#fff3c4"]), 4.8 + Math.random() * 3.0);
+  for (i = 0; i < nCount(44); i++) addParticle(treePoint(true), 7, pick(["#c94f5e", "#e8a7b8"]), 4.8 + Math.random() * 2.8);
+  // three ribbon helices winding the whole tree + two garland light helices
+  var RIBBONS = [
+    { color: "#f6c453", css: "246,196,83", offset: 0.4, turns: 3.1 },
+    { color: "#fff0c8", css: "255,240,200", offset: 2.5, turns: 3.1 },
+    { color: "#e8c98a", css: "232,201,138", offset: 4.6, turns: 3.1 }
+  ];
+  RIBBONS.forEach(function (rb) {
+    var n = nCount(270);
+    for (var k = 0; k < n; k++) {
+      var t = k / n, ang = rb.offset + t * rb.turns * Math.PI * 2;
+      var r = treeRadius(t) + 11 + (Math.random() - 0.5) * 7;
+      addParticle(
+        { x: Math.cos(ang) * r, y: -TREE_H / 2 + t * TREE_H + (Math.random() - 0.5) * 9, z: Math.sin(ang) * r, t: t },
+        5, rb.color, 5.2 + Math.random() * 2.8);
+    }
+  });
+  for (i = 0; i < nCount(720); i++) {
+    var gt = i / nCount(720), gang = gt * Math.PI * 12 + 1.2;
+    var gr = treeRadius(gt) + 8;
+    addParticle(
+      { x: Math.cos(gang) * gr, y: -TREE_H / 2 + gt * TREE_H, z: Math.sin(gang) * gr, t: gt },
+      1, pick(PALETTE.light), 2.2 + Math.random() * 2.0);
+  }
+  for (i = 0; i < 110; i++) {
+    addParticle(
+      { x: (Math.random() - 0.5) * 36, y: TREE_H / 2 + Math.random() * 48, z: (Math.random() - 0.5) * 36, t: 1 },
+      4, "#6b4a2f", 3.0 + Math.random() * 3.0);
+  }
+  for (i = particles.length - 1; i > 0; i--) {
+    var j = (Math.random() * (i + 1)) | 0, tmp = particles[i];
+    particles[i] = particles[j]; particles[j] = tmp;
+  }
+  var TOTAL = particles.length;
+
+  /* ================= WebGL renderer (one draw call) ================= */
+  var gl = canvas.getContext("webgl", { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" })
+        || canvas.getContext("experimental-webgl", { alpha: true, depth: false });
+  var glProg = null, U = null;
+
+  var VERT = [
+    "attribute vec3 aTree;",
+    "attribute vec3 aScatter;",
+    "attribute vec3 aGround;",
+    "attribute vec3 aColor;",
+    "attribute vec4 aMisc;",        // size, delay, phase, treeT
+    "attribute float aKind;",
+    "uniform float uMorph, uTime, uRotY, uOrbitRot, uTilt, uScale, uPixelRatio, uIntro;",
+    "uniform vec2 uCenter, uResolution, uScatterScale;",
+    "varying vec3 vColor;",
+    "varying float vAlpha, vKind, vEase, vPhase, vDepth;",
+    "vec3 rotY(vec3 p, float a) {",
+    "  float c = cos(a), s = sin(a);",
+    "  return vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);",
+    "}",
+    "float easeIO(float t) {",
+    "  t = clamp(t, 0.0, 1.0);",
+    "  return t < 0.5 ? 2.0 * t * t : 1.0 - pow(-2.0 * t + 2.0, 2.0) / 2.0;",
+    "}",
+    "void main() {",
+    "  float lt = clamp(uMorph * 1.5 - aMisc.y * 0.5, 0.0, 1.0);",
+    "  float e = easeIO(lt);",
+    "  vEase = e; vPhase = aMisc.z; vKind = aKind; vColor = aColor;",
+    // ---- intro: sky -> gather on ground -> spiral rise into the tree ----
+    "  vec3 treePos = aTree;",
+    "  if (uIntro < 0.999) {",
+    "    float gather = easeIO(clamp(uIntro * 2.7 - aMisc.y * 0.6, 0.0, 1.0));",
+    "    vec3 skyPos = vec3(aScatter.x * 1.3, -470.0 + fract(aMisc.z * 0.371) * 310.0, aScatter.z * 0.75);",
+    "    float riseRaw = clamp((uIntro - 0.30) / 0.62 * 1.55 - (1.0 - aMisc.w) * 0.55, 0.0, 1.0);",
+    "    float rise = easeIO(riseRaw);",
+    "    vec3 assembled = mix(aGround, aTree, rise);",
+    "    assembled.y -= sin(rise * 3.14159265) * 44.0;",
+    "    float spiral = (1.0 - rise) * 10.05 + sin(rise * 3.14159265) * 1.35;",
+    "    assembled = rotY(assembled, spiral);",
+    "    treePos = mix(skyPos, assembled, gather);",
+    "  }",
+    "  treePos.y += sin(uTime * 1.15 + aMisc.z) * 2.2 * (1.0 - e);",
+    "  vec3 treeRot = rotY(treePos, uRotY);",
+    // ---- scattered sphere, ordered motion filling the screen ----
+    "  vec3 scat = rotY(aScatter, uOrbitRot + e * 0.9);",
+    "  scat.y += sin(uTime * 0.55 + aMisc.z) * 9.0;",
+    "  scat.x += cos(uTime * 0.42 + aMisc.z * 1.7) * 6.0;",
+    "  scat.xy *= uScatterScale;",
+    "  vec3 pos = mix(treeRot, scat, e);",
+    "  pos.y -= sin(e * 3.14159265) * 38.0;",
+    "  float ct = cos(uTilt), st = sin(uTilt);",
+    "  float ry = pos.y * ct - pos.z * st;",
+    "  float rz = pos.y * st + pos.z * ct;",
+    "  float persp = 980.0 / (980.0 + rz);",
+    "  vDepth = clamp(rz / 620.0, -1.0, 1.0);",
+    "  vec2 screen = uCenter + vec2(pos.x, ry) * uScale * persp;",
+    "  gl_Position = vec4(screen / uResolution * 2.0 - 1.0, 0.0, 1.0);",
+    "  gl_Position.y = -gl_Position.y;",
+    "  float tw = 0.72 + 0.28 * sin(uTime * (1.2 + fract(aMisc.z * 0.618) * 2.6) + aMisc.z * 3.0);",
+    "  float introFade = uIntro < 0.999 ? (0.30 + 0.70 * clamp(uIntro * 2.7 - aMisc.y * 0.6, 0.0, 1.0)) : 1.0;",
+    "  float topDim = (1.0 - e) * (0.50 + 0.62 * aMisc.w) + e;",
+    "  float sizeK = (1.0 - e) * (0.68 + 0.74 * aMisc.w) + e;",
+    "  gl_PointSize = max(1.4 * uPixelRatio, aMisc.x * 2.05 * (aKind < 0.5 ? 2.10 : 1.0) * uScale * persp * (1.0 + e * 0.35) * (0.88 + tw * 0.24) * sizeK * uPixelRatio);",
+    "  float baseA = aKind < 0.5 ? 0.68 : aKind < 1.5 ? 0.60 : aKind < 4.5 ? 0.62 : aKind < 5.5 ? 0.50 : aKind < 7.5 ? 0.72 : 0.52;",
+    "  vAlpha = min(1.0, baseA * (0.55 + tw * 0.55) * (0.30 + persp * 0.62) * (1.0 + e * 0.3) * topDim * introFade);",
+    "}"
+  ].join("\n");
+
+  var FRAG = [
+    "precision mediump float;",
+    "uniform float uTime;",
+    "varying vec3 vColor;",
+    "varying float vAlpha, vKind, vEase, vPhase, vDepth;",
+    "void main() {",
+    "  vec2 pc = gl_PointCoord - 0.5;",
+    "  vec3 col = vColor * (1.0 - vDepth * 0.16);",
+    "  col = mix(col, col * vec3(0.82, 0.92, 1.12), max(vDepth, 0.0) * 0.45);",
+    "  float a;",
+    "  float d = length(pc) * 2.0;",
+    "  if (vKind > 2.5 && vKind < 3.5) {",                       // gift box + ribbon cross
+    "    float m = max(abs(pc.x), abs(pc.y));",
+    "    if (m > 0.44) discard;",
+    "    a = vAlpha * 0.92 * smoothstep(0.44, 0.38, m);",
+    "    col *= 0.82 + 0.36 * (0.5 - pc.y);",
+    "    if (abs(pc.x) < 0.075 || abs(pc.y) < 0.075) col = vec3(1.0, 0.90, 0.62);",
+    "    if (length(pc - vec2(-0.13, -0.46)) < 0.10 || length(pc - vec2(0.13, -0.46)) < 0.10) col = vec3(1.0, 0.90, 0.62);",
+    "  } else if (vKind > 4.5 && vKind < 5.5) {",                // ribbon band with flowing sheen
+    "    float ca = cos(vPhase), sa = sin(vPhase);",
+    "    vec2 q = vec2(pc.x * ca - pc.y * sa, pc.x * sa + pc.y * ca);",
+    "    if (abs(q.x) > 0.48 || abs(q.y) > 0.17) discard;",
+    "    float sheen = 0.5 + 0.5 * sin(q.x * 14.0 - uTime * 5.0 + vPhase * 4.0);",
+    "    a = vAlpha * (0.55 + sheen * 0.6) * smoothstep(0.17, 0.10, abs(q.y)) * smoothstep(0.48, 0.38, abs(q.x));",
+    "    col = mix(col, vec3(1.0), sheen * 0.45);",
+    "  } else if (vKind > 5.5 && vKind < 6.5) {",                // star
+    "    float ang = atan(pc.y, pc.x);",
+    "    float starR = 0.48 * (0.60 + 0.40 * cos(5.0 * ang + 1.5708));",
+    "    float rad = length(pc);",
+    "    if (rad > starR) discard;",
+    "    a = vAlpha * (0.75 + 0.45 * smoothstep(starR, 0.0, rad));",
+    "    col = mix(col, vec3(1.0), smoothstep(0.22, 0.0, rad) * 0.6);",
+    "  } else if (vKind > 6.5 && vKind < 7.5) {",                // candy stripe ball
+    "    if (d > 1.0) discard;",
+    "    float stripe = step(0.0, sin((pc.x + pc.y) * 26.0 + vPhase));",
+    "    col = mix(vec3(1.0, 0.97, 0.94), col, stripe);",
+    "    float hl = smoothstep(0.55, 0.0, length(pc - vec2(-0.16, -0.18)) * 2.0);",
+    "    a = vAlpha * smoothstep(1.0, 0.82, d) * (0.8 + hl * 0.5);",
+    "    col = mix(col, vec3(1.0), hl * 0.35);",
+    "  } else if (vKind > 1.5 && vKind < 2.5) {",                // glossy bauble
+    "    if (d > 1.0) discard;",
+    "    float hl = smoothstep(0.6, 0.0, length(pc - vec2(-0.17, -0.19)) * 2.0);",
+    "    float rim = smoothstep(0.72, 1.0, d) * 0.35;",
+    "    a = vAlpha * smoothstep(1.0, 0.84, d) * (0.78 + hl * 0.55);",
+    "    col = col * (0.72 + 0.5 * (0.5 - pc.y)) + vec3(1.0) * (hl * 0.55 + rim);",
+    "  } else {",                                                 // foliage / light / trunk / snow
+    "    if (d > 1.0) discard;",
+    "    float halo = pow(max(0.0, 1.0 - d), 1.55);",
+    "    float core = smoothstep(0.74, 0.10, d);",
+    "    a = vAlpha * (halo * 0.88 + core);",
+    "    col = mix(col, vec3(1.0, 0.97, 0.90), core * 0.50);",
+    "  }",
+    "  gl_FragColor = vec4(col * a, a);",
+    "}"
+  ].join("\n");
+
+  function compileShader(type, src) {
+    var sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
+  }
+  function initGL() {
+    if (!gl) return false;
+    var vs = compileShader(gl.VERTEX_SHADER, VERT);
+    var fs = compileShader(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return false;
+    glProg = gl.createProgram();
+    gl.attachShader(glProg, vs); gl.attachShader(glProg, fs);
+    gl.linkProgram(glProg);
+    if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) return false;
+    gl.useProgram(glProg);
+    var tree = new Float32Array(TOTAL * 3), scat = new Float32Array(TOTAL * 3), gnd = new Float32Array(TOTAL * 3);
+    var col = new Float32Array(TOTAL * 3), misc = new Float32Array(TOTAL * 4), kind = new Float32Array(TOTAL);
+    for (var n = 0; n < TOTAL; n++) {
+      var p = particles[n];
+      tree[n * 3] = p.tx; tree[n * 3 + 1] = p.ty; tree[n * 3 + 2] = p.tz;
+      scat[n * 3] = p.sx; scat[n * 3 + 1] = p.sy; scat[n * 3 + 2] = p.sz;
+      gnd[n * 3] = p.gx; gnd[n * 3 + 1] = p.gy; gnd[n * 3 + 2] = p.gz;
+      var rgb = hexRgb(p.color);
+      var shade = 0.96 + ((Math.sin(p.phase * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.30;
+      col[n * 3] = rgb[0] * shade; col[n * 3 + 1] = rgb[1] * shade; col[n * 3 + 2] = rgb[2] * shade;
+      misc[n * 4] = p.size; misc[n * 4 + 1] = p.delay; misc[n * 4 + 2] = p.phase; misc[n * 4 + 3] = p.treeT;
+      kind[n] = p.kind;
+    }
+    function bindAttr(name, data, size) {
+      var buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      var loc = gl.getAttribLocation(glProg, name);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    }
+    bindAttr("aTree", tree, 3);
+    bindAttr("aScatter", scat, 3);
+    bindAttr("aGround", gnd, 3);
+    bindAttr("aColor", col, 3);
+    bindAttr("aMisc", misc, 4);
+    bindAttr("aKind", kind, 1);
+    U = {};
+    ["uMorph", "uTime", "uRotY", "uOrbitRot", "uTilt", "uScale", "uPixelRatio", "uIntro", "uCenter", "uResolution", "uScatterScale"]
+      .forEach(function (name) { U[name] = gl.getUniformLocation(glProg, name); });
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.disable(gl.DEPTH_TEST);
+    return true;
+  }
+  var glOK = initGL();
+
+  /* ================= pre-rendered background ================= */
+  var stars = [];
+  for (i = 0; i < 210; i++) stars.push({ x: Math.random(), y: Math.random() * 0.72, r: 0.5 + Math.random() * 1.5, a: 0.35 + Math.random() * 0.65 });
+  var snow = [];
+  var SNOW_N = reduced ? 44 : 150;
+  for (i = 0; i < SNOW_N; i++) {
+    var farFlake = i % 5 < 3;   // far layer: small, slow, dim — near layer: larger, faster
+    snow.push({
+      x: Math.random(), y: Math.random(), far: farFlake,
+      r: farFlake ? 0.5 + Math.random() * 0.7 : 1.2 + Math.random() * 1.6,
+      v: farFlake ? 0.008 + Math.random() * 0.014 : 0.026 + Math.random() * 0.036,
+      drift: Math.random() * 6.28
+    });
+  }
+
+  var baseGifts = [
+    { x: -196, w: 50, h: 40, c: "#5e2a30", rib: "#ffd95e", pat: "dots" },
+    { x: -138, w: 38, h: 48, c: "#2c3a3e", rib: "#fff3cf", pat: "stripes" },
+    { x: -88, w: 44, h: 34, c: "#8a6a38", rib: "#d63a4e", pat: "plain" },
+    { x: -36, w: 40, h: 50, c: "#2e4034", rib: "#ffe9a8", pat: "dots" },
+    { x: 16, w: 54, h: 42, c: "#8c2f3e", rib: "#ffe9a8", pat: "stripes" },
+    { x: 82, w: 40, h: 36, c: "#443a4a", rib: "#ff8fb3", pat: "plain" },
+    { x: 132, w: 48, h: 54, c: "#2c3a4a", rib: "#ffd95e", pat: "dots" },
+    { x: 192, w: 42, h: 36, c: "#54303a", rib: "#fff3cf", pat: "stripes" }
+  ];
+  // gifts hanging all over the tree body (upper / middle / lower tiers)
+  var hangingGifts = [];
+  var giftStyles = [
+    { c: "#5e2a30", rib: "#c9a45c", pat: "dots" }, { c: "#2c3a3e", rib: "#d8c9a3", pat: "stripes" },
+    { c: "#8a6a38", rib: "#5e2a30", pat: "plain" }, { c: "#2e4034", rib: "#d8c9a3", pat: "dots" },
+    { c: "#443a4a", rib: "#c9a8b4", pat: "stripes" }, { c: "#2c3a4a", rib: "#c9a45c", pat: "plain" },
+    { c: "#54303a", rib: "#d8c9a3", pat: "dots" }, { c: "#36443a", rib: "#c9a45c", pat: "stripes" }
+  ];
+  for (i = 0; i < 12; i++) {
+    var ht = 0.16 + (i / 12) * 0.80 + (Math.random() - 0.5) * 0.05;
+    hangingGifts.push({
+      t: ht, ang: i * 2.399963 + Math.random() * 0.5,
+      w: 11 + ht * 9 + Math.random() * 3, h: 9 + ht * 8 + Math.random() * 3,
+      style: giftStyles[i % giftStyles.length]
+    });
+  }
+  var cubes = [];
+  for (i = 0; i < 9; i++) {
+    cubes.push({
+      x: (i % 2 ? 1 : -1) * (260 + Math.random() * 190), y: -200 + Math.random() * 340,
+      s: 14 + Math.random() * 23, ph: Math.random() * 6.28,
+      c: pick(["#ffe9a8", "#b9ffe0", "#ffd0dc", "#bfe6ff"])
+    });
+  }
+
+  function makeLayer() {
+    var c = document.createElement("canvas");
+    c.width = Math.round(W * BG_DPR); c.height = Math.round(H * BG_DPR);
+    var g = c.getContext("2d");
+    g.setTransform(BG_DPR, 0, 0, BG_DPR, 0, 0);
+    return { canvas: c, ctx: g };
+  }
+  function buildStaticBg() {
+    var layer = makeLayer(), g = layer.ctx;
+    // near-black ink-blue night, low brightness / high contrast
+    var bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#01030a"); bg.addColorStop(0.5, "#030b18");
+    bg.addColorStop(0.82, "#051222"); bg.addColorStop(1, "#02070f");
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (var n = 0; n < stars.length; n++) {
+      g.globalAlpha = stars[n].a * 0.75;
+      g.fillStyle = n % 7 === 0 ? "#ffe9a8" : "#eaf2ff";
+      g.beginPath(); g.arc(stars[n].x * W, stars[n].y * H, stars[n].r, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 1;
+
+    /* left code wall — very low transparency, fades out to the right and bottom */
+    var wallW = Math.min(W * 0.32, 360);
+    var codeLines = [
+      "const tree = new ParticleTree({",
+      "  count: 9000, color: 'champagne',",
+      "  shape: 'cone', core: 'bright',",
+      "});",
+      "for (const p of tree.particles) {",
+      "  p.twinkle(Math.random());",
+      "  p.rise(spiral(p.height));",
+      "}",
+      "snow.fall({ layers: 2 });",
+      "galaxy.draw({ tilt: -0.36 });",
+      "if (hand.isOpen()) tree.scatter();",
+      "memoryBalls.orbit(sphere);",
+      "// merry christmas",
+      "fireworks.launch('gold');",
+      "deer.stand(snowfield.left);",
+      "while (night) {",
+      "  star.burst(tree.top);",
+      "  lights.breathe(0.7);",
+      "}",
+      "export default wish;"
+    ];
+    g.save();
+    g.beginPath(); g.rect(0, 0, wallW, H * 0.88); g.clip();
+    g.font = (W < 560 ? 10 : 11.5) + "px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    g.textBaseline = "top";
+    var lineH = W < 560 ? 15 : 17.5;
+    var codeGrad = g.createLinearGradient(0, 0, wallW, 0);
+    codeGrad.addColorStop(0, "rgba(159,208,232,.16)");
+    codeGrad.addColorStop(0.62, "rgba(159,208,232,.10)");
+    codeGrad.addColorStop(1, "rgba(159,208,232,0)");
+    var goldGrad = g.createLinearGradient(0, 0, wallW, 0);
+    goldGrad.addColorStop(0, "rgba(246,214,124,.20)");
+    goldGrad.addColorStop(0.62, "rgba(246,214,124,.12)");
+    goldGrad.addColorStop(1, "rgba(246,214,124,0)");
+    for (var row = 0; row * lineH < H * 0.88; row++) {
+      var line = codeLines[row % codeLines.length];
+      var indent = (row % 4 === 3) ? 18 : (row % 2) * 8;
+      var rowY = 18 + row * lineH;
+      var bottomFade = rowY > H * 0.58 ? Math.max(0, 1 - (rowY - H * 0.58) / (H * 0.30)) : 1;
+      g.globalAlpha = (0.55 + ((row * 37) % 10) * 0.05) * bottomFade;
+      g.fillStyle = row % 6 === 5 ? goldGrad : codeGrad;
+      g.fillText(line, 14 + indent, rowY);
+    }
+    g.globalAlpha = 1;
+    g.restore();
+
+    /* snowfield with stardust, warm pool of light under the tree */
+    var gy = CY + 308 * S;
+    var hill = g.createLinearGradient(0, gy - 70 * S, 0, H);
+    hill.addColorStop(0, "rgba(140,185,220,0)");
+    hill.addColorStop(0.35, "rgba(120,170,210,.07)");
+    hill.addColorStop(1, "rgba(70,115,160,.11)");
+    g.fillStyle = hill;
+    g.beginPath();
+    g.moveTo(0, gy + 26 * S);
+    g.quadraticCurveTo(W * 0.28, gy - 34 * S, CX, gy - 6 * S);
+    g.quadraticCurveTo(W * 0.74, gy - 38 * S, W, gy + 20 * S);
+    g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fill();
+    var ground = g.createRadialGradient(CX, gy, 10, CX, gy, 460 * S);
+    ground.addColorStop(0, "rgba(215,235,250,.30)");
+    ground.addColorStop(0.55, "rgba(130,180,220,.12)");
+    ground.addColorStop(1, "rgba(130,180,220,0)");
+    g.fillStyle = ground;
+    g.beginPath(); g.ellipse(CX, gy, 460 * S, 86 * S, 0, 0, Math.PI * 2); g.fill();
+    var warm = g.createRadialGradient(CX, gy - 4 * S, 4, CX, gy - 4 * S, 270 * S);
+    warm.addColorStop(0, "rgba(255,205,110,.32)");
+    warm.addColorStop(1, "rgba(255,205,110,0)");
+    g.fillStyle = warm;
+    g.beginPath(); g.ellipse(CX, gy - 4 * S, 270 * S, 52 * S, 0, 0, Math.PI * 2); g.fill();
+    for (var sp2 = 0; sp2 < 260; sp2++) {
+      var sa = (sp2 * 2.399963) % (Math.PI * 2);
+      var sr2 = 24 + ((sp2 * 97) % 460);
+      g.globalAlpha = 0.08 + ((sp2 * 31) % 10) * 0.04;
+      g.fillStyle = sp2 % 4 === 0 ? "#ffe9a8" : "#ffffff";
+      g.beginPath();
+      g.arc(CX + Math.cos(sa) * sr2 * S, gy + Math.sin(sa) * sr2 * 0.18 * S, sp2 % 9 === 0 ? 1.7 : 1.05, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+
+    /* small deer silhouette, lower left, standing in the snow */
+    var du = Math.max(0.52, Math.min(1.05, Math.min(W, H) * 0.00115));
+    var dx0 = Math.max(8, W * 0.055), dy0 = Math.min(H - 128, gy + 34 * S) - 138 * du;
+    var deerGlow = g.createRadialGradient(dx0 + 70 * du, dy0 + 78 * du, 6, dx0 + 70 * du, dy0 + 78 * du, 128 * du);
+    deerGlow.addColorStop(0, "rgba(190,220,245,.30)");
+    deerGlow.addColorStop(0.6, "rgba(150,190,225,.13)");
+    deerGlow.addColorStop(1, "rgba(150,190,225,0)");
+    g.fillStyle = deerGlow;
+    g.beginPath(); g.ellipse(dx0 + 70 * du, dy0 + 82 * du, 128 * du, 92 * du, 0, 0, Math.PI * 2); g.fill();
+    g.save();
+    g.translate(dx0, dy0); g.scale(du, du);
+    g.fillStyle = "rgba(255,220,150,.20)";
+    g.beginPath(); g.ellipse(66, 136, 72, 9, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgba(2,7,15,.94)";
+    g.strokeStyle = "rgba(2,7,15,.94)";
+    // legs
+    g.beginPath();
+    g.moveTo(24, 82); g.lineTo(32, 82); g.lineTo(30, 134); g.lineTo(23, 134); g.closePath();
+    g.moveTo(40, 84); g.lineTo(47, 84); g.lineTo(49, 130); g.lineTo(42, 130); g.closePath();
+    g.moveTo(86, 84); g.lineTo(94, 84); g.lineTo(95, 134); g.lineTo(88, 134); g.closePath();
+    g.moveTo(99, 80); g.lineTo(106, 80); g.lineTo(110, 128); g.lineTo(103, 128); g.closePath();
+    g.fill();
+    // body + tail
+    g.beginPath();
+    g.moveTo(12, 64);
+    g.quadraticCurveTo(30, 46, 62, 45);
+    g.quadraticCurveTo(96, 44, 106, 58);
+    g.quadraticCurveTo(108, 78, 88, 87);
+    g.quadraticCurveTo(48, 94, 24, 84);
+    g.quadraticCurveTo(10, 78, 12, 64);
+    g.closePath(); g.fill();
+    g.beginPath();
+    g.moveTo(14, 58); g.lineTo(1, 44); g.lineTo(7, 72); g.closePath(); g.fill();
+    // neck + head
+    g.beginPath();
+    g.moveTo(86, 62);
+    g.quadraticCurveTo(100, 38, 112, 27);
+    g.lineTo(130, 21); g.lineTo(144, 29); g.lineTo(133, 41);
+    g.quadraticCurveTo(120, 45, 112, 46);
+    g.quadraticCurveTo(106, 64, 100, 76);
+    g.closePath(); g.fill();
+    // ear
+    g.beginPath();
+    g.moveTo(116, 28); g.lineTo(104, 16); g.lineTo(122, 18); g.closePath(); g.fill();
+    // antlers
+    g.lineCap = "round"; g.lineWidth = 4.2;
+    g.beginPath();
+    g.moveTo(124, 23); g.quadraticCurveTo(132, 6, 146, -4);
+    g.moveTo(133, 11); g.lineTo(128, -6);
+    g.moveTo(140, 3); g.lineTo(152, -8);
+    g.moveTo(118, 24); g.quadraticCurveTo(120, 6, 130, -8);
+    g.moveTo(123, 10); g.lineTo(114, -4);
+    g.stroke();
+    // warm gold rim light: back, neck, head and antlers
+    g.strokeStyle = "rgba(246,214,124,.8)"; g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(16, 62);
+    g.quadraticCurveTo(34, 47, 62, 46);
+    g.quadraticCurveTo(94, 45, 104, 57);
+    g.quadraticCurveTo(102, 38, 112, 27);
+    g.lineTo(130, 21); g.lineTo(144, 29);
+    g.stroke();
+    g.strokeStyle = "rgba(246,214,124,.65)"; g.lineWidth = 1.7;
+    g.beginPath();
+    g.moveTo(124, 23); g.quadraticCurveTo(132, 6, 146, -4);
+    g.moveTo(133, 11); g.lineTo(128, -6);
+    g.moveTo(140, 3); g.lineTo(152, -8);
+    g.moveTo(118, 24); g.quadraticCurveTo(120, 6, 130, -8);
+    g.moveTo(123, 10); g.lineTo(114, -4);
+    g.stroke();
+    g.fillStyle = "#ffe9a8";
+    g.beginPath(); g.arc(128, 30, 2.1, 0, Math.PI * 2); g.fill();
+    g.restore();
+    staticBg = layer.canvas;
+  }
+  function buildAurora() {
+    // milky-way diagonal band: soft dust + dense tiny stars, pre-rendered once
+    var c = document.createElement("canvas");
+    c.width = Math.round((W + 200) * BG_DPR); c.height = Math.round((H + 120) * BG_DPR);
+    var g = c.getContext("2d");
+    g.setTransform(BG_DPR, 0, 0, BG_DPR, 0, 0);
+    g.translate(100, 60);
+    g.globalCompositeOperation = "lighter";
+    g.save();
+    g.translate(W * 0.54, H * 0.26);
+    g.rotate(0.30);
+    var bandLen = Math.max(W, H) * 0.78;
+    for (var blob = 0; blob < 26; blob++) {
+      var bx = -bandLen + (blob / 25) * bandLen * 2;
+      var by = Math.sin(blob * 1.7) * 26 * Math.max(0.6, S);
+      var br = (70 + ((blob * 53) % 70)) * Math.max(0.6, S);
+      var blobEdge = 1 - Math.abs(bx) / bandLen;
+      var blobGrad = g.createRadialGradient(bx, by, 0, bx, by, br);
+      blobGrad.addColorStop(0, "rgba(175,205,245," + (0.030 * blobEdge).toFixed(3) + ")");
+      blobGrad.addColorStop(1, "rgba(175,205,245,0)");
+      g.fillStyle = blobGrad;
+      g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
+    }
+    for (var n = 0; n < 1800; n++) {
+      var fx = (Math.random() * 2 - 1) * bandLen;
+      var spread = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+      var fy = spread * 124 * Math.max(0.6, S) + Math.sin(fx * 0.004) * 14;
+      var edge = 1 - Math.abs(fx) / bandLen;
+      g.globalAlpha = (0.09 + Math.random() * 0.48) * edge;
+      g.fillStyle = n % 6 === 0 ? "#ffe9a8" : n % 3 === 0 ? "#cfe4ff" : "#ffffff";
+      g.beginPath();
+      g.arc(fx, fy, Math.random() < 0.06 ? 1.7 : 0.8, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    g.restore();
+    auroraLayer = c;
+  }
+  function buildVignette() {
+    var layer = makeLayer(), g = layer.ctx;
+    var vg = g.createRadialGradient(CX, CY, Math.min(W, H) * 0.42, CX, CY, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,2,8,.66)");
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    vignetteLayer = layer.canvas;
+  }
+  function paintBackground() {
+    bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+    bgCtx.globalAlpha = 1;
+    bgCtx.drawImage(staticBg, 0, 0);
+    bgCtx.drawImage(auroraLayer, -100 * BG_DPR, -60 * BG_DPR);
+    bgCtx.drawImage(vignetteLayer, 0, 0);
+    bgCtx.setTransform(BG_DPR, 0, 0, BG_DPR, 0, 0);
+  }
+  function applySize() {
+    var vv = window.visualViewport;
+    W = Math.round((vv && vv.width) || window.innerWidth || document.documentElement.clientWidth || 0);
+    H = Math.round((vv && vv.height) || window.innerHeight || document.documentElement.clientHeight || 0);
+    if (!W || !H) { setTimeout(applySize, 60); return; }
+    DPR = Math.min(window.devicePixelRatio || 1, QUALITY[qualityStep].dpr);
+    BG_DPR = Math.min(DPR, 1.25);
+    FG_DPR = Math.min(DPR, 1.25);
+    bgCanvas.width = Math.round(W * BG_DPR); bgCanvas.height = Math.round(H * BG_DPR);
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    canvas2d.width = Math.round(W * DPR); canvas2d.height = Math.round(H * DPR);
+    fgCanvas.width = Math.round(W * FG_DPR); fgCanvas.height = Math.round(H * FG_DPR);
+    bgCtx.setTransform(BG_DPR, 0, 0, BG_DPR, 0, 0);
+    fgCtx.setTransform(FG_DPR, 0, 0, FG_DPR, 0, 0);
+    if (ctx2d) ctx2d.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (glOK) gl.viewport(0, 0, canvas.width, canvas.height);
+    S = Math.min(W / 560, H / 980);
+    if (S > 1.25) S = 1.25;
+    CX = W / 2; CY = H * 0.50;
+    buildStaticBg(); buildAurora(); buildVignette();
+    paintBackground();
+    camRect = null;
+    var nb = clamp(Math.min(W, H) * 0.165, 54, 94);
+    if (Math.abs(nb - ballBaseSize) > 0.5) {
+      ballBaseSize = nb;
+      if (typeof ballEls !== "undefined" && ballEls) {
+        for (var bi = 0; bi < ballEls.length; bi++) {
+          ballEls[bi].style.width = nb.toFixed(1) + "px";
+          ballEls[bi].style.height = nb.toFixed(1) + "px";
+        }
+      }
+    }
+  }
+  var resizeTimer = null;
+  function queueResize() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { applySize(); render(performance.now()); }, 120);
+  }
+  window.addEventListener("resize", queueResize);
+  window.addEventListener("orientationchange", queueResize);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", queueResize);
+  window.addEventListener("pageshow", function () { applySize(); render(performance.now()); });
+
+  /* ================= state machine: intro -> tree -> orbit -> photo ================= */
+  var mode = "intro";               // intro | tree | orbit | photo
+  var morph = 0, morphTarget = 0;
+  var rotY = 0.4, rotVel = 0, tilt = 0.5, tiltTarget = 0.06;
+  var orbitRot = 0.6, orbitVel = 0;
+  var dragging = false, dragMoved = 0, lastX = 0, lastY = 0, downAt = 0;
+  var startTime = performance.now();
+  var introDone = false, titleShown = false;
+  var photoIndex = 0, selectedBall = 0;
+  var handActiveUntil = 0;
+
+  var toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2400);
+  }
+
+  /* ---------- memory balls (DOM, crisp photos, GPU-composited transforms) ---------- */
+  var ballsWrap = $("balls"), ballLabel = $("ballLabel");
+  var ballEls = [], ballPos = [];
+  for (i = 0; i < BALL_N; i++) {
+    var btn = document.createElement("div");
+    btn.className = "ball";
+    btn.setAttribute("aria-hidden", "true");
+    btn.innerHTML = '<span class="halo"></span><span class="orb"><img alt="" decoding="async" draggable="false" /></span>';
+    btn.style.width = ballBaseSize + "px";
+    btn.style.height = ballBaseSize + "px";
+    btn.querySelector("img").src = photos[i].src;
+    (function (idx) {
+      btn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (mode === "orbit") openBall(idx);
+      });
+    })(i);
+    ballsWrap.appendChild(btn);
+    ballEls.push(btn);
+    var fy = 1 - (i / (BALL_N - 1)) * 2;              // fibonacci sphere
+    var fr = Math.sqrt(Math.max(0, 1 - fy * fy));
+    var fth = i * 2.399963;
+    ballPos.push({ x: Math.cos(fth) * fr, y: fy * 0.86, z: Math.sin(fth) * fr, sx: 0, sy: 0, depth: 0, scale: 1 });
+  }
+  function refreshBallImages() {
+    for (var n = 0; n < BALL_N; n++) {
+      ballEls[n].querySelector("img").src = photos[n].src;
+
+    }
+  }
+
+  /* ---------- photo card ---------- */
+  var cardWrap = $("cardWrap"), photoCard = $("photoCard"), photoImg = $("photoImg");
+  var captionEl = $("caption"), photoCount = $("photoCount");
+  function showPhoto(idx, animateFrom) {
+    photoIndex = ((idx % BALL_N) + BALL_N) % BALL_N;
+    photoImg.src = photos[photoIndex].src;
+    photoImg.alt = photos[photoIndex].caption;
+    captionEl.textContent = photos[photoIndex].caption;
+    photoCount.textContent = (photoIndex + 1) + " / " + BALL_N;
+    if (animateFrom && photoCard.animate) {
+      var dx = animateFrom.x - CX, dy = animateFrom.y - CY;
+      photoCard.animate([
+        { transform: "translate(" + dx + "px," + dy + "px) scale(0.16) rotate(6deg)", opacity: 0.4 },
+        { transform: "translate(0,0) scale(1.04) rotate(-2.4deg)", opacity: 1, offset: 0.72 },
+        { transform: "rotate(-1.6deg)", opacity: 1 }
+      ], { duration: 620, easing: "cubic-bezier(.2,1.25,.35,1)" });
+    }
+  }
+  captionEl.addEventListener("input", function () {
+    photos[photoIndex].caption = captionEl.textContent.trim() || photos[photoIndex].caption;
+  });
+  captionEl.addEventListener("click", function (e) { e.stopPropagation(); });
+
+  /* ---------- golden burst particles (foreground pool) ---------- */
+  var bursts = [];
+  function burst(x, y, n) {
+    for (var k = 0; k < n && bursts.length < 220; k++) {
+      var a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 190;
+      bursts.push({
+        x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 46,
+        life: 0, ttl: 0.7 + Math.random() * 0.7, r: 1.4 + Math.random() * 2.8,
+        c: pick(["#ffe9a8", "#f6c453", "#fff3c4", "#ff9db0", "#9be7ff"])
+      });
+    }
+  }
+
+  function updateChrome() {
+    if (mode === "tree") {
+      toggleBtn.textContent = "张开手掌 · 散开";
+      photoBtn.textContent = "记忆球";
+      hint.textContent = gestureOn
+        ? "张开手掌散开 · 左右移动手旋转 · 拖动也可以"
+        : "点一下或张开手掌，让圣诞树散成满屏记忆球 · 拖动旋转";
+    } else if (mode === "orbit") {
+      toggleBtn.textContent = "张开手掌 · 打开记忆球";
+      photoBtn.textContent = "下一颗";
+      hint.textContent = gestureOn
+        ? "左右移动手转动 · 张开手掌打开 · 握拳合上"
+        : "左右滑动转动记忆球 · 点金球打开 · 握拳合上";
+    } else if (mode === "photo") {
+      toggleBtn.textContent = "握拳 · 合上";
+      photoBtn.textContent = "下一张";
+      hint.textContent = gestureOn
+        ? "握拳合上这颗记忆球 · 左右移动手翻看"
+        : "左右滑动翻看 · 点「握拳 · 合上」回到记忆球";
+    }
+  }
+  function setMode(next, source) {
+    mode = next;
+    morphTarget = (next === "tree" || next === "intro") ? 0 : 1;
+    cardWrap.classList.toggle("show", next === "photo");
+    cardWrap.setAttribute("aria-hidden", next === "photo" ? "false" : "true");
+    updateChrome();
+    if (source === "gesture") {
+      if (next === "orbit") showToast("记忆球散开啦，左右移动手转动它");
+      else if (next === "tree") showToast("合上啦，聚回一棵圣诞树");
+    }
+  }
+  function scatter(source) {
+    if (mode !== "tree") return;
+    setMode("orbit", source);
+    burst(CX, CY, 46);
+  }
+  function gather(source) {
+    if (mode === "tree" || mode === "intro") return;
+    setMode("tree", source);
+  }
+  function openBall(idx, source) {
+    if (mode === "tree") scatter(source);
+    if (mode !== "orbit" && mode !== "photo") return;
+    var from = ballPos[idx] ? { x: ballPos[idx].sx, y: ballPos[idx].sy } : null;
+    setMode("photo", source);
+    showPhoto(idx, from);
+    if (from) burst(from.x, from.y, 60);
+    if (source === "gesture") showToast("打开啦：" + photos[photoIndex].caption);
+  }
+  function closeBall(source) {
+    if (mode !== "photo") return;
+    var to = ballPos[photoIndex];
+    if (to) burst(to.sx, to.sy, 34);
+    setMode("orbit", source);
+    if (source === "gesture") showToast("合上啦，再张开手掌打开下一颗");
+  }
+  function stepBall(dir) {
+    if (mode === "photo") {
+      showPhoto(photoIndex + dir, null);
+      if (photoCard.animate) {
+        photoCard.animate([
+          { transform: "translateX(" + dir * 46 + "px) rotate(" + (-1.6 + dir * 2.4) + "deg)", opacity: 0.35 },
+          { transform: "rotate(-1.6deg)", opacity: 1 }
+        ], { duration: 380, easing: "cubic-bezier(.2,1.2,.35,1)" });
+      }
+      orbitVel += dir * 0.55;
+    } else if (mode === "orbit") {
+      orbitVel += dir * 1.15;
+    } else if (mode === "tree") {
+      scatter();
+    }
+  }
+  toggleBtn.addEventListener("click", function () {
+    if (mode === "tree") scatter();
+    else if (mode === "orbit") openBall(selectedBall);
+    else if (mode === "photo") closeBall();
+  });
+  photoBtn.addEventListener("click", function () { stepBall(1); });
+  $("cardClose").addEventListener("click", function () { closeBall(); });
+  $("cardPrev").addEventListener("click", function (e) { e.stopPropagation(); stepBall(-1); });
+  $("cardNext").addEventListener("click", function (e) { e.stopPropagation(); stepBall(1); });
+  cardWrap.addEventListener("click", function (e) { if (e.target === cardWrap) closeBall(); });
+  var cardTouchX = null;
+  photoCard.addEventListener("pointerdown", function (e) { cardTouchX = e.clientX; });
+  photoCard.addEventListener("pointerup", function (e) {
+    if (cardTouchX === null) return;
+    var dx = e.clientX - cardTouchX;
+    cardTouchX = null;
+    if (Math.abs(dx) > 44) stepBall(dx < 0 ? 1 : -1);
+  });
+
+  /* ---------- pointer / keyboard ---------- */
+  function onPointerDown(e) {
+    if (mode === "intro") return;
+    dragging = true; dragMoved = 0; lastX = e.clientX; lastY = e.clientY; downAt = performance.now();
+    e.currentTarget.classList.add("dragging");
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas2d.addEventListener("pointerdown", onPointerDown);
+  function onPointerMove(e) {
+    if (!dragging) return;
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    dragMoved += Math.abs(dx) + Math.abs(dy);
+    if (mode === "tree") {
+      rotY += dx * 0.008; rotVel = dx * 0.008;
+      tiltTarget = clamp(tiltTarget + dy * 0.0022, -0.28, 0.42);
+    } else {
+      orbitRot += dx * 0.0075; orbitVel = dx * 0.0075 * 60;
+    }
+    lastX = e.clientX; lastY = e.clientY;
+  }
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas2d.addEventListener("pointermove", onPointerMove);
+  function endPointer(e) {
+    if (!dragging) return;
+    dragging = false;
+    if (e && e.currentTarget) e.currentTarget.classList.remove("dragging");
+    if (dragMoved < 8 && performance.now() - downAt < 450) {
+      if (mode === "tree") scatter();
+      else if (mode === "orbit") openBall(selectedBall);
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas2d.addEventListener("pointerup", endPointer);
+  canvas2d.addEventListener("pointercancel", endPointer);
+  window.addEventListener("keydown", function (e) {
+    var ae = document.activeElement;
+    if (ae && (ae.isContentEditable || /INPUT|TEXTAREA/.test(ae.tagName))) return;
+    if (mode === "intro" && (e.code === "Space" || e.code === "Enter" || e.code === "Escape")) {
+      e.preventDefault(); finishIntro(true); return;
+    }
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (mode === "tree") scatter();
+      else if (mode === "orbit") openBall(selectedBall);
+      else if (mode === "photo") closeBall();
+    } else if (e.code === "ArrowRight") stepBall(1);
+    else if (e.code === "ArrowLeft") stepBall(-1);
+    else if (e.code === "Escape") {
+      if (mode === "photo") closeBall();
+      else if (mode === "orbit") gather();
+    }
+  });
+
+  /* ---------- upload your photos (multiple) ---------- */
+  var fileInput = $("fileInput");
+  var uploadedUrls = [];
+  $("uploadBtn").addEventListener("click", function () { fileInput.click(); });
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var maxSide = 720;
+        var scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        if (scale >= 1) { resolve(url); return; }
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * scale);
+        c.height = Math.round(img.naturalHeight * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        if (c.toBlob) {
+          c.toBlob(function (blob) { resolve(blob ? URL.createObjectURL(blob) : url); }, "image/jpeg", 0.86);
+        } else resolve(c.toDataURL("image/jpeg", 0.86));
+      };
+      img.onerror = function () { resolve(url); };
+      img.src = url;
+    });
+  }
+  fileInput.addEventListener("change", function () {
+    var files = Array.prototype.slice.call(fileInput.files || []).slice(0, 12);
+    if (!files.length) return;
+    Promise.all(files.map(shrinkPhoto)).then(function (urls) {
+      uploadedUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+      uploadedUrls = urls.slice();
+      var uploaded = urls.map(function (src, idx) {
+        return { src: src, caption: "我们的圣诞记忆 " + (idx + 1) };
+      });
+      photos = [];
+      for (var n = 0; n < BALL_N; n++) {
+        var u = uploaded[n % uploaded.length];
+        photos.push({ src: u.src, caption: u.caption });
+      }
+      refreshBallImages();
+      if (mode === "tree") scatter();
+      else if (mode === "photo") showPhoto(photoIndex, null);
+      showToast("换好了，" + uploaded.length + " 张照片装进金色记忆球");
+    });
+    fileInput.value = "";
+  });
+
+  /* ---------- music box: Jingle Bells ---------- */
+  var musicBtn = $("musicBtn");
+  var audioCtx = null, musicTimer = null, musicOn = false;
+  var NOTE = { E5: 659.25, D5: 587.33, C5: 523.25, G5: 783.99, F5: 698.46, C5b: 523.25, D5b: 587.33 };
+  var MELODY = [
+    ["E5",1],["E5",1],["E5",2],["E5",1],["E5",1],["E5",2],["E5",1],["G5",1],["C5",1.5],["D5",0.5],["E5",4],
+    ["F5",1],["F5",1],["F5",1.5],["F5",0.5],["F5",1],["E5",1],["E5",1],["E5",0.5],["E5",0.5],
+    ["E5",1],["D5",1],["D5",1],["E5",1],["D5",2],["G5",2],
+    ["E5",1],["E5",1],["E5",2],["E5",1],["E5",1],["E5",2],["E5",1],["G5",1],["C5",1.5],["D5",0.5],["E5",4],
+    ["F5",1],["F5",1],["F5",1.5],["F5",0.5],["F5",1],["E5",1],["E5",1],["E5",0.5],["E5",0.5],
+    ["G5",1],["G5",1],["F5",1],["D5",1],["C5",4]
+  ];
+  function playNote(freq, at, dur) {
+    var o = audioCtx.createOscillator(), o2 = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = freq;
+    o2.type = "sine"; o2.frequency.value = freq * 3;
+    var g2 = audioCtx.createGain(); g2.gain.value = 0.12;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(0.16, at + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(dur, 0.9));
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(audioCtx.destination);
+    o.start(at); o2.start(at);
+    o.stop(at + Math.max(dur, 0.9) + 0.1); o2.stop(at + Math.max(dur, 0.9) + 0.1);
+  }
+  function scheduleMelody() {
+    if (!musicOn) return;
+    var beat = 0.42, t = audioCtx.currentTime + 0.08, total = 0;
+    MELODY.forEach(function (n) {
+      playNote(NOTE[n[0]], t + total * beat, n[1] * beat);
+      total += n[1];
+    });
+    musicTimer = setTimeout(scheduleMelody, total * beat * 1000 + 900);
+  }
+  musicBtn.addEventListener("click", function () {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { showToast("这个浏览器不支持播放音乐"); return; }
+      audioCtx = new AC();
+    }
+    musicOn = !musicOn;
+    musicBtn.classList.toggle("on", musicOn);
+    musicBtn.textContent = musicOn ? "音乐开" : "音乐";
+    if (musicOn) { audioCtx.resume(); scheduleMelody(); }
+    else clearTimeout(musicTimer);
+  });
+
+  /* ================= camera hand gestures ================= */
+  var gestureBtn = $("gestureBtn"), camWrap = $("camWrap"), camEl = $("cam");
+  var overlay = $("camOverlay"), overlayCtx = overlay.getContext("2d");
+  var gestureState = $("gestureState"), camCollapse = $("camCollapse");
+  var gestureOn = false, gestureLoading = false;
+  var camStream = null, handsModel = null, inferBusy = false, inferTimer = null, lastInferAt = 0;
+  var inferInterval = 66, gestureTextCache = "";
+  var smoothLm = null, candidate = "", candidateSince = 0, blockedGesture = "", lastActionAt = 0;
+  var voteBuf = [], camRect = null, neutralSince = 0, lastPalmX = null;
+
+  camCollapse.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var collapsed = camWrap.classList.toggle("collapsed");
+    camCollapse.textContent = collapsed ? "手势识别中 · 展开" : "—";
+    camCollapse.setAttribute("aria-label", collapsed ? "展开摄像头预览" : "折叠摄像头预览");
+    camRect = null;
+  });
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = src; s.onload = resolve; s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+  function dist(a, b) {
+    var dx = a.x - b.x, dy = a.y - b.y, dz = ((a.z || 0) - (b.z || 0)) * 0.7;
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+  function fingerExtended(lm, tip, pip) {
+    return dist(lm[0], lm[tip]) > dist(lm[0], lm[pip]) * 1.10;
+  }
+  function classify(lm) {
+    var palm = dist(lm[0], lm[9]) || 0.001;
+    var pinch = dist(lm[4], lm[8]) / palm;
+    var ext = {
+      index: fingerExtended(lm, 8, 6), middle: fingerExtended(lm, 12, 10),
+      ring: fingerExtended(lm, 16, 14), pinky: fingerExtended(lm, 20, 18)
+    };
+    var thumbOut = dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.10;
+    var count = (ext.index ? 1 : 0) + (ext.middle ? 1 : 0) + (ext.ring ? 1 : 0) + (ext.pinky ? 1 : 0);
+    if (pinch < 0.36 && ext.middle && ext.ring) return "pinch";
+    if (count >= 3 && pinch > 0.55) return "open";
+    if (count === 4 && thumbOut) return "open";
+    if (count === 0 && pinch < 0.85) return "fist";
+    if (count <= 1 && !ext.middle && !ext.ring) return "fist";
+    return "";
+  }
+  var HAND_LINKS = [
+    [0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]
+  ];
+  function drawSkeleton(lm) {
+    if (camWrap.classList.contains("collapsed")) return;
+    if (!camRect) camRect = camWrap.getBoundingClientRect();
+    var rect = camRect;
+    var ow = Math.round(rect.width), oh = Math.round(rect.height);
+    if (overlay.width !== ow || overlay.height !== oh) { overlay.width = ow; overlay.height = oh; }
+    overlayCtx.setTransform(1, 0, 0, 1, 0, 0);
+    overlayCtx.clearRect(0, 0, rect.width, rect.height);
+    if (!lm) return;
+    var vw = camEl.videoWidth || 960, vh = camEl.videoHeight || 540;
+    var scale = Math.max(rect.width / vw, rect.height / vh);
+    var dw = vw * scale, dh = vh * scale;
+    var ox = (rect.width - dw) / 2, oy = (rect.height - dh) / 2;
+    function pt(p) { return [ox + p.x * dw, oy + p.y * dh]; }
+    overlayCtx.strokeStyle = "rgba(255,233,168,.8)";
+    overlayCtx.lineWidth = 1.4;
+    overlayCtx.lineJoin = "round";
+    overlayCtx.beginPath();
+    for (var n = 0; n < HAND_LINKS.length; n++) {
+      var a = pt(lm[HAND_LINKS[n][0]]), b = pt(lm[HAND_LINKS[n][1]]);
+      overlayCtx.moveTo(a[0], a[1]); overlayCtx.lineTo(b[0], b[1]);
+    }
+    overlayCtx.stroke();
+    overlayCtx.fillStyle = "#ffe9a8";
+    for (var m = 0; m < lm.length; m++) {
+      var q = pt(lm[m]);
+      overlayCtx.beginPath(); overlayCtx.arc(q[0], q[1], 1.9, 0, Math.PI * 2); overlayCtx.fill();
+    }
+  }
+  function triggerGesture(g) {
+    if (mode === "intro") return;
+    if (g === "open") {
+      if (mode === "tree") scatter("gesture");
+      else if (mode === "orbit") openBall(selectedBall, "gesture");
+      else if (mode === "photo") stepBall(1);
+    } else if (g === "fist") {
+      if (mode === "photo") closeBall("gesture");
+      else if (mode === "orbit") gather("gesture");
+    } else if (g === "pinch") {
+      if (mode === "tree") scatter("gesture");
+      else if (mode === "orbit") openBall(selectedBall, "gesture");
+      else if (mode === "photo") stepBall(1);
+    }
+  }
+  function onHandResults(res) {
+    if (!gestureOn) return;
+    var now = performance.now();
+    if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) {
+      if (gestureTextCache !== "none") {
+        gestureTextCache = "none";
+        gestureState.textContent = "把手放进框里";
+        gestureState.classList.remove("hit");
+      }
+      smoothLm = null; candidate = ""; blockedGesture = ""; voteBuf = []; lastPalmX = null;
+      drawSkeleton(null);
+      return;
+    }
+    handActiveUntil = now + 700;
+    var raw = res.multiHandLandmarks[0];
+    if (!smoothLm) {
+      smoothLm = raw.map(function (p) { return { x: p.x, y: p.y, z: p.z || 0 }; });
+    } else {
+      for (var n = 0; n < raw.length; n++) {
+        var dx = raw[n].x - smoothLm[n].x, dy = raw[n].y - smoothLm[n].y;
+        var move = Math.sqrt(dx * dx + dy * dy);
+        var alpha = Math.min(0.85, 0.32 + move * 9);
+        smoothLm[n].x += dx * alpha;
+        smoothLm[n].y += dy * alpha;
+        smoothLm[n].z += ((raw[n].z || 0) - smoothLm[n].z) * alpha;
+      }
+    }
+    drawSkeleton(smoothLm);
+
+    // hand left/right movement drives the sphere (and gently the tree)
+    var palmX = smoothLm[9].x;
+    if (lastPalmX !== null && mode !== "intro") {
+      var dX = palmX - lastPalmX;
+      if (Math.abs(dX) > 0.0012) {
+        if (mode === "tree") { rotY += dX * 2.6; rotVel = dX * 0.35; }
+        else { orbitRot += dX * 4.6; orbitVel = clamp(dX * 46, -3.2, 3.2); }
+      }
+      // holding the hand toward either side keeps it turning that way
+      if (mode !== "tree") {
+        if (palmX < 0.30) orbitVel = -Math.max(Math.abs(orbitVel), (0.30 - palmX) * 3.4);
+        else if (palmX > 0.70) orbitVel = Math.max(orbitVel, (palmX - 0.70) * 3.4);
+      }
+    }
+    lastPalmX = palmX;
+
+    voteBuf.push(classify(smoothLm));
+    if (voteBuf.length > 5) voteBuf.shift();
+    var counts = {}, g = "", best = 0;
+    voteBuf.forEach(function (v) {
+      if (v) { counts[v] = (counts[v] || 0) + 1; if (counts[v] > best) { best = counts[v]; g = v; } }
+    });
+    if (best < 3) g = "";
+    var labels = { open: "张开手掌", fist: "握拳", pinch: "捏合" };
+    var gText = g || "move";
+    if (gText !== gestureTextCache) {
+      gestureTextCache = gText;
+      gestureState.textContent = g ? labels[g] : "左右移动手转动";
+      gestureState.classList.toggle("hit", !!g);
+    }
+
+    if (!g) {
+      candidate = "";
+      if (!neutralSince) neutralSince = now;
+      if (now - neutralSince > 260) blockedGesture = "";   // relax the hand, next gesture can fire
+      return;
+    }
+    neutralSince = 0;
+    if (g !== blockedGesture && blockedGesture) blockedGesture = "";
+    if (g !== candidate) { candidate = g; candidateSince = now; return; }
+    if (now - candidateSince >= 110 && g !== blockedGesture && now - lastActionAt > 650) {
+      lastActionAt = now;
+      blockedGesture = g;
+      triggerGesture(g);
+    }
+  }
+  function inferStep() {
+    if (!gestureOn) return;
+    var now = performance.now();
+    if (!inferBusy && handsModel && camEl.readyState >= 2 && !document.hidden
+        && mode !== "intro" && now - lastInferAt >= inferInterval) {
+      lastInferAt = now;
+      inferBusy = true;
+      var t0 = now;
+      handsModel.send({ image: camEl }).then(function () {
+        inferBusy = false;
+        var dur = performance.now() - t0;
+        inferInterval = dur > 75 ? 115 : dur > 48 ? 88 : 66;
+      }).catch(function () { inferBusy = false; });
+    }
+  }
+  function inferLoop() {
+    if (!gestureOn) return;
+    inferStep();
+    inferTimer = setTimeout(inferLoop, 40);
+  }
+  function stopGesture() {
+    gestureOn = false;
+    clearTimeout(inferTimer);
+    voteBuf = []; camRect = null; lastPalmX = null;
+    if (camStream) { camStream.getTracks().forEach(function (tr) { tr.stop(); }); camStream = null; }
+    camEl.srcObject = null;
+    camWrap.classList.remove("show");
+    camWrap.classList.remove("collapsed");
+    camCollapse.textContent = "—";
+    gestureBtn.classList.remove("on");
+    gestureBtn.textContent = "摄像头手势";
+    smoothLm = null; candidate = ""; blockedGesture = "";
+    updateChrome();
+  }
+  gestureBtn.addEventListener("click", function () {
+    if (gestureOn) { stopGesture(); showToast("手势已关闭，点屏幕也能玩"); return; }
+    if (gestureLoading) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast("这个浏览器不支持摄像头，点屏幕一样能玩");
+      return;
+    }
+    gestureLoading = true;
+    gestureBtn.textContent = "正在开启…";
+    var scriptReady = window.Hands
+      ? Promise.resolve()
+      : loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js");
+    scriptReady.then(function () {
+      if (!handsModel) {
+        handsModel = new window.Hands({
+          locateFile: function (f) { return "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + f; }
+        });
+        handsModel.setOptions({
+          maxNumHands: 1, modelComplexity: 0, selfieMode: true,
+          minDetectionConfidence: 0.55, minTrackingConfidence: 0.5
+        });
+        handsModel.onResults(onHandResults);
+      }
+      return navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 640, max: 640 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 24, max: 30 } },
+        audio: false
+      });
+    }).then(function (stream) {
+      camStream = stream;
+      camEl.srcObject = stream;
+      return camEl.play();
+    }).then(function () {
+      gestureOn = true; gestureLoading = false;
+      if (camEl.videoWidth && camEl.videoHeight) {
+        camWrap.style.aspectRatio = camEl.videoWidth + " / " + camEl.videoHeight;
+      }
+      camRect = null;
+      camWrap.classList.add("show");
+      gestureTextCache = "none";
+      gestureState.textContent = "把手放进框里";
+      gestureBtn.classList.add("on");
+      gestureBtn.textContent = "手势开 · 关闭";
+      updateChrome();
+      showToast("张开手掌散开，再张开打开记忆球，握拳合上");
+      inferLoop();
+    }).catch(function () {
+      gestureLoading = false;
+      stopGesture();
+      showToast("摄像头没打开，点屏幕和拖动一样能玩");
+    });
+  });
+
+  /* white-gold fireworks, upper corners, one at a time */
+  var fireworks = [], fwNextAt = 2.6, fwSide = 1;
+  function drawFireworks(time, dt) {
+    if (!reduced && time > fwNextAt && mode !== "photo" && fireworks.length < 3) {
+      fwSide = -fwSide;
+      fwNextAt = time + 3.6 + Math.random() * 2.4;
+      var fx = W * (fwSide < 0 ? 0.15 : 0.85) + (Math.random() - 0.5) * W * 0.07;
+      var fy = H * (0.15 + Math.random() * 0.13);
+      var sparks = [];
+      var nSpark = fgDetail >= 2 ? 46 : 30;
+      for (var k = 0; k < nSpark; k++) {
+        var a = (k / nSpark) * Math.PI * 2 + Math.random() * 0.14;
+        var v = (52 + Math.random() * 88) * Math.max(0.55, S);
+        sparks.push({ x: fx, y: fy, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+                      c: k % 3 === 0 ? "#ffffff" : k % 3 === 1 ? "#ffe9a8" : "#f6c453" });
+      }
+      fireworks.push({ x: fx, y: fy, life: 0, ttl: 1.7 + Math.random() * 0.5, sparks: sparks });
+    }
+    if (!fireworks.length) return;
+    fgCtx.save();
+    fgCtx.globalCompositeOperation = "lighter";
+    fgCtx.lineCap = "round";
+    for (var f = fireworks.length - 1; f >= 0; f--) {
+      var fw = fireworks[f];
+      fw.life += dt;
+      if (fw.life >= fw.ttl) { fireworks.splice(f, 1); continue; }
+      var fade = 1 - fw.life / fw.ttl;
+      if (fw.life < 0.22) {
+        fgCtx.globalAlpha = (1 - fw.life / 0.22) * 0.5;
+        fgCtx.fillStyle = "#fff3c4";
+        fgCtx.beginPath(); fgCtx.arc(fw.x, fw.y, 26 * S + fw.life * 90 * S, 0, Math.PI * 2); fgCtx.fill();
+      }
+      for (var m = 0; m < fw.sparks.length; m++) {
+        var sp = fw.sparks[m];
+        var px = sp.x, py = sp.y;
+        sp.x += sp.vx * dt; sp.y += sp.vy * dt;
+        sp.vx *= Math.exp(-dt * 1.5);
+        sp.vy = sp.vy * Math.exp(-dt * 1.5) + 26 * dt;
+        fgCtx.globalAlpha = fade * fade * 0.85;
+        fgCtx.strokeStyle = sp.c;
+        fgCtx.lineWidth = 1.5;
+        fgCtx.beginPath(); fgCtx.moveTo(px, py); fgCtx.lineTo(sp.x, sp.y); fgCtx.stroke();
+        fgCtx.fillStyle = sp.c;
+        fgCtx.beginPath(); fgCtx.arc(sp.x, sp.y, 1.35, 0, Math.PI * 2); fgCtx.fill();
+      }
+    }
+    fgCtx.restore();
+    fgCtx.globalAlpha = 1;
+  }
+
+  /* ================= foreground drawing ================= */
+  function drawGiftRaw(gc, x, yBottom, w, h, g) {
+    var y = yBottom - h;
+    var u = w / 52;
+    gc.fillStyle = g.c;
+    gc.beginPath(); rr(gc, x - w / 2, y, w, h, 4 * u); gc.fill();
+    gc.save();
+    gc.beginPath(); rr(gc, x - w / 2, y, w, h, 4 * u); gc.clip();
+    if (g.pat === "dots") {
+      gc.fillStyle = "rgba(255,255,255,.20)";
+      for (var rIdx = 0; rIdx < 3; rIdx++) for (var cIdx = 0; cIdx < 3; cIdx++) {
+        gc.beginPath();
+        gc.arc(x - w / 2 + w * (0.2 + cIdx * 0.3), y + h * (0.24 + rIdx * 0.28), 2.6 * u, 0, Math.PI * 2);
+        gc.fill();
+      }
+    } else if (g.pat === "stripes") {
+      gc.strokeStyle = "rgba(255,255,255,.18)";
+      gc.lineWidth = 4 * u;
+      for (var sIdx = -2; sIdx < 6; sIdx++) {
+        gc.beginPath();
+        gc.moveTo(x - w / 2 + sIdx * 14 * u, y + h);
+        gc.lineTo(x - w / 2 + sIdx * 14 * u + h * 0.7, y);
+        gc.stroke();
+      }
+    }
+    gc.fillStyle = "rgba(255,255,255,.16)";
+    gc.fillRect(x - w / 2, y, w, h * 0.22);
+    var shadeG = gc.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+    shadeG.addColorStop(0, "rgba(255,255,255,.20)");
+    shadeG.addColorStop(0.45, "rgba(255,255,255,0)");
+    shadeG.addColorStop(1, "rgba(0,0,0,.28)");
+    gc.fillStyle = shadeG;
+    gc.fillRect(x - w / 2, y, w, h);
+    gc.fillStyle = "rgba(0,0,0,.18)";
+    gc.fillRect(x - w / 2, y + h * 0.86, w, h * 0.14);
+    gc.restore();
+    gc.strokeStyle = "rgba(255,233,168,.55)";
+    gc.lineWidth = Math.max(1, 1.4 * u);
+    gc.beginPath(); rr(gc, x - w / 2 + 1, y + 1, w - 2, h - 2, 4 * u); gc.stroke();
+    gc.fillStyle = "rgba(0,0,0,.22)";
+    gc.fillRect(x - w / 2, y + h * 0.20, w, Math.max(1.5, 2.4 * u));
+    gc.fillStyle = g.rib;
+    gc.fillRect(x - 4 * u, y, 8 * u, h);
+    gc.fillRect(x - w / 2, y + h * 0.42, w, 6 * u);
+    gc.strokeStyle = g.rib; gc.lineWidth = 3.4 * u;
+    gc.beginPath();
+    gc.ellipse(x - 8 * u, y - 5 * u, 8 * u, 5 * u, -0.5, 0, Math.PI * 2);
+    gc.ellipse(x + 8 * u, y - 5 * u, 8 * u, 5 * u, 0.5, 0, Math.PI * 2);
+    gc.stroke();
+    gc.fillStyle = "#ffe9a8";
+    gc.beginPath(); gc.arc(x, y - 3 * u, 3.2 * u, 0, Math.PI * 2); gc.fill();
+    gc.fillStyle = "rgba(255,255,255,.9)";
+    gc.beginPath(); gc.arc(x - 1.1 * u, y - 4.1 * u, 1.1 * u, 0, Math.PI * 2); gc.fill();
+  }
+  var giftSprites = {};
+  function drawGiftBox(x, yBottom, w, h, g, alpha) {
+    if (alpha <= 0.01 || w < 2) return;
+    var bw = Math.max(16, Math.round(w / 8) * 8), bh = Math.max(14, Math.round(h / 8) * 8);
+    var key = g.c + g.rib + g.pat + bw + "x" + bh;
+    var spr = giftSprites[key];
+    if (!spr) {
+      if (Object.keys(giftSprites).length > 90) giftSprites = {};
+      var padX = 5, padTop = bh * 0.30 + 7, SS = 2;
+      var c = document.createElement("canvas");
+      c.width = Math.ceil((bw + padX * 2) * SS);
+      c.height = Math.ceil((bh + padTop + 3) * SS);
+      var gc = c.getContext("2d");
+      gc.setTransform(SS, 0, 0, SS, 0, 0);
+      drawGiftRaw(gc, padX + bw / 2, padTop + bh, bw, bh, g);
+      spr = giftSprites[key] = { c: c, padX: padX, padTop: padTop, bw: bw, bh: bh };
+    }
+    var dw = w * (spr.bw + spr.padX * 2) / spr.bw;
+    var dh = h * (spr.bh + spr.padTop + 3) / spr.bh;
+    fgCtx.globalAlpha = clamp01(alpha);
+    fgCtx.drawImage(spr.c, x - dw / 2, yBottom - dh + 3 * h / spr.bh, dw, dh);
+    fgCtx.globalAlpha = 1;
+  }
+  // hanging gifts projected on the rotating tree surface, front ones bright
+  function drawHangingGifts(reveal, alpha, camCY, camTilt, camScale) {
+    if (alpha <= 0.01) return;
+    var ct = Math.cos(camTilt), st = Math.sin(camTilt);
+    var sorted = hangingGifts.sort(function (a, b) {
+      return Math.sin(b.ang + rotY) - Math.sin(a.ang + rotY);
+    });
+    for (var n = 0; n < sorted.length; n++) {
+      var g = sorted[n];
+      var ang = g.ang + rotY;
+      var r = treeRadius(g.t) + 15;
+      var x = Math.cos(ang) * r, z = Math.sin(ang) * r;
+      var y = -TREE_H / 2 + g.t * TREE_H;
+      var ry = y * ct - z * st, rz = y * st + z * ct;
+      var persp = 980 / (980 + rz);
+      var front = smooth((-z / r + 0.30) / 0.65);
+      var tierReveal = smooth((reveal - (1 - g.t)) / 0.18 + 0.5);
+      var a = alpha * front * tierReveal;
+      if (a <= 0.02) continue;
+      // little gold string from the branch
+      var sx = CX + x * camScale * persp, sy = camCY + ry * camScale * persp;
+      fgCtx.globalAlpha = a * 0.8;
+      fgCtx.strokeStyle = "rgba(246,196,83,.9)";
+      fgCtx.lineWidth = Math.max(1, 1.6 * camScale);
+      fgCtx.beginPath();
+      fgCtx.moveTo(sx, sy - g.h * camScale * persp - 13 * camScale);
+      fgCtx.lineTo(sx, sy - g.h * camScale * persp);
+      fgCtx.stroke();
+      fgCtx.globalAlpha = 1;
+      drawGiftBox(sx, sy, g.w * camScale * persp, g.h * camScale * persp, g.style, a);
+    }
+  }
+  var starSprite = null;
+  function makeStarSprite() {
+    var c = document.createElement("canvas");
+    c.width = c.height = 256;
+    var gc = c.getContext("2d");
+    gc.globalCompositeOperation = "lighter";
+    var glow = gc.createRadialGradient(128, 128, 0, 128, 128, 126);
+    glow.addColorStop(0, "rgba(255,224,138,.9)");
+    glow.addColorStop(0.4, "rgba(255,200,90,.3)");
+    glow.addColorStop(1, "rgba(255,200,90,0)");
+    gc.fillStyle = glow;
+    gc.beginPath(); gc.arc(128, 128, 126, 0, Math.PI * 2); gc.fill();
+    gc.translate(128, 128);
+    gc.beginPath();
+    for (var k = 0; k < 10; k++) {
+      var rad = k % 2 === 0 ? 21 : 9.5;
+      var a = -Math.PI / 2 + k * Math.PI / 5;
+      if (k === 0) gc.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else gc.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    gc.closePath();
+    gc.fillStyle = "#ffe28a"; gc.fill();
+    gc.fillStyle = "#fff8dc";
+    gc.beginPath(); gc.arc(0, 0, 9, 0, Math.PI * 2); gc.fill();
+    gc.fillStyle = "rgba(255,240,200,.8)";
+    gc.beginPath();
+    gc.moveTo(0, -118); gc.quadraticCurveTo(2.4, -3, 118, 0);
+    gc.quadraticCurveTo(2.4, 3, 0, 118); gc.quadraticCurveTo(-2.4, 3, -118, 0);
+    gc.quadraticCurveTo(-2.4, -3, 0, -118);
+    gc.fill();
+    gc.save(); gc.rotate(Math.PI / 4); gc.globalAlpha = 0.45;
+    gc.beginPath();
+    gc.moveTo(0, -72); gc.quadraticCurveTo(2, -2, 72, 0);
+    gc.quadraticCurveTo(2, 2, 0, 72); gc.quadraticCurveTo(-2, 2, -72, 0);
+    gc.quadraticCurveTo(-2, -2, 0, -72);
+    gc.fill(); gc.restore();
+    return c;
+  }
+  function drawStar(x, y, r, time, alpha) {
+    if (alpha <= 0.01 || r <= 0) return;
+    if (!starSprite) starSprite = makeStarSprite();
+    var d = r * 7.2;
+    fgCtx.save();
+    fgCtx.globalAlpha = clamp01(alpha);
+    fgCtx.globalCompositeOperation = "lighter";
+    fgCtx.translate(x, y);
+    fgCtx.rotate(Math.sin(time * 1.4) * 0.10);
+    fgCtx.drawImage(starSprite, -d / 2, -d / 2, d, d);
+    fgCtx.restore();
+  }
+  // flowing light ribbons wrapping the tree (also wrap it during the intro rise)
+  var ribbonPts = new Float32Array(2 * 96);
+  function drawRibbons(time, reveal, alpha, camCY, camTilt, camScale) {
+    if (alpha <= 0.01) return;
+    var ct = Math.cos(camTilt), st = Math.sin(camTilt);
+    var steps = fgDetail >= 2 ? 72 : 50;
+    fgCtx.save();
+    fgCtx.globalCompositeOperation = "lighter";
+    fgCtx.lineCap = "round";
+    fgCtx.lineJoin = "round";
+    for (var b = 0; b < RIBBONS.length; b++) {
+      var rb = RIBBONS[b];
+      var count = 0;
+      for (var k = 0; k <= steps; k++) {
+        var t = k / steps;
+        if (t < 1 - reveal) continue;
+        var ang = rb.offset + t * rb.turns * Math.PI * 2 + rotY;
+        var r = treeRadius(t) + 13;
+        var x = Math.cos(ang) * r, z = Math.sin(ang) * r;
+        var y = -TREE_H / 2 + t * TREE_H;
+        var ry = y * ct - z * st, rz = y * st + z * ct;
+        var persp = 980 / (980 + rz);
+        ribbonPts[count * 2] = CX + x * camScale * persp;
+        ribbonPts[count * 2 + 1] = camCY + ry * camScale * persp;
+        count++;
+      }
+      if (count < 2) continue;
+      fgCtx.beginPath();
+      fgCtx.moveTo(ribbonPts[0], ribbonPts[1]);
+      for (var q = 1; q < count; q++) fgCtx.lineTo(ribbonPts[q * 2], ribbonPts[q * 2 + 1]);
+      fgCtx.strokeStyle = "rgba(" + rb.css + "," + (0.03 * alpha).toFixed(3) + ")";
+      fgCtx.lineWidth = 4.5 * S;
+      fgCtx.stroke();
+      if (fgDetail >= 2) {
+        fgCtx.strokeStyle = "rgba(" + rb.css + "," + (0.08 * alpha).toFixed(3) + ")";
+        fgCtx.lineWidth = 1.8 * S;
+        fgCtx.stroke();
+      }
+      fgCtx.strokeStyle = "rgba(255,246,220," + (0.16 * alpha).toFixed(3) + ")";
+      fgCtx.lineWidth = 1.1 * S;
+      fgCtx.setLineDash([16 * S, 22 * S]);
+      fgCtx.lineDashOffset = -time * 90 - b * 26;
+      fgCtx.stroke();
+      fgCtx.setLineDash([]);
+    }
+    fgCtx.restore();
+  }
+  // film-strip ring the memory balls travel on
+  function drawFilmRing(time, alpha) {
+    if (alpha <= 0.01) return;
+    var rx = Math.min(W * 0.42, 470), ry = Math.min(H * 0.345, W * 0.62, 400);
+    fgCtx.save();
+    fgCtx.globalCompositeOperation = "lighter";
+    fgCtx.translate(CX, CY);
+    fgCtx.rotate(-0.10);
+    for (var ring = 0; ring < (fgDetail >= 2 ? 2 : 1); ring++) {
+      fgCtx.beginPath();
+      fgCtx.ellipse(0, 0, rx + ring * 26, ry + ring * 20, 0, 0, Math.PI * 2);
+      fgCtx.strokeStyle = "rgba(246,196,83," + (0.16 - ring * 0.06) * alpha + ")";
+      fgCtx.lineWidth = ring === 0 ? 15 : 8;
+      fgCtx.stroke();
+    }
+    fgCtx.beginPath();
+    fgCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    fgCtx.strokeStyle = "rgba(255,233,168," + 0.5 * alpha + ")";
+    fgCtx.lineWidth = 1.6;
+    fgCtx.setLineDash([3, 13]);
+    fgCtx.lineDashOffset = -time * 26;
+    fgCtx.stroke();
+    fgCtx.setLineDash([]);
+    fgCtx.restore();
+  }
+
+  /* ---------- Canvas 2D fallback ---------- */
+  var use2D = false;
+  function enable2D() {
+    if (use2D) return;
+    use2D = true;
+    if (!ctx2d) ctx2d = canvas2d.getContext("2d");
+    if (ctx2d && W) {
+      canvas2d.width = Math.round(W * DPR); canvas2d.height = Math.round(H * DPR);
+      ctx2d.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    canvas.style.display = "none";
+    canvas2d.style.display = "block";
+  }
+  canvas.addEventListener("webglcontextlost", function (e) { e.preventDefault(); enable2D(); });
+  if (!glOK) enable2D();
+
+  function drawParticles2D(time, intro, camCY, camTilt, camScale) {
+    if (!ctx2d) return;
+    ctx2d.clearRect(0, 0, W, H);
+    ctx2d.globalCompositeOperation = "lighter";
+    var ct = Math.cos(camTilt), st = Math.sin(camTilt);
+    var step = Math.max(1, Math.round(TOTAL / (2600 * drawFrac)));
+    var scatterScaleX = clamp((W * 0.47) / (430 * camScale), 0.5, 2.6);
+    var scatterScaleY = clamp((H * 0.42) / (430 * camScale), 0.5, 2.6);
+    for (var n = 0; n < TOTAL; n += step) {
+      var q = particles[n];
+      var lt = clamp01(morph * 1.5 - q.delay * 0.5);
+      var e = easeIO(lt);
+      var tx = q.tx, ty = q.ty, tz = q.tz;
+      if (intro < 0.999) {
+        var gather = easeIO(clamp01(intro * 2.7 - q.delay * 0.6));
+        var skyX = q.sx * 1.3, skyY = -470 + ((q.phase * 0.371) % 1) * 310, skyZ = q.sz * 0.75;
+        var rise = easeIO(clamp01((intro - 0.30) / 0.62 * 1.55 - (1 - q.treeT) * 0.55));
+        var ax = lerp(q.gx, q.tx, rise), ay = lerp(q.gy, q.ty, rise) - Math.sin(rise * Math.PI) * 44, az = lerp(q.gz, q.tz, rise);
+        var spiral = (1 - rise) * 10.05 + Math.sin(rise * Math.PI) * 1.35;
+        var cs0 = Math.cos(spiral), sn0 = Math.sin(spiral);
+        var rx0 = ax * cs0 - az * sn0, rz0 = ax * sn0 + az * cs0;
+        tx = lerp(skyX, rx0, gather); ty = lerp(skyY, ay, gather); tz = lerp(skyZ, rz0, gather);
+      }
+      var cy = Math.cos(rotY), sy = Math.sin(rotY);
+      var trx = tx * cy - tz * sy, trz = tx * sy + tz * cy;
+      var oy = orbitRot + e * 0.9, co = Math.cos(oy), so = Math.sin(oy);
+      var sx2 = (q.sx * co - q.sz * so) * scatterScaleX;
+      var sy2 = (q.sy + Math.sin(time * 0.55 + q.phase) * 9) * scatterScaleY;
+      var sz2 = q.sx * so + q.sz * co;
+      var x = lerp(trx, sx2, e);
+      var y = lerp(ty, sy2, e) - Math.sin(e * Math.PI) * 38;
+      var z = lerp(trz, sz2, e);
+      var ry = y * ct - z * st, rz = y * st + z * ct;
+      var persp = 980 / (980 + rz);
+      var px = CX + x * camScale * persp, py = camCY + ry * camScale * persp;
+      if (px < -8 || px > W + 8 || py < -8 || py > H + 8) continue;
+      var tw = 0.72 + 0.28 * Math.sin(time * 2.2 + q.phase * 3);
+      ctx2d.globalAlpha = Math.min(0.95, (q.kind === 0 ? 0.5 : 0.78) * tw * (0.35 + persp * 0.6));
+      ctx2d.fillStyle = q.color;
+      ctx2d.beginPath();
+      ctx2d.arc(px, py, Math.max(0.7, q.size * 0.85 * (0.75 + 0.55 * q.treeT) * camScale * persp), 0, Math.PI * 2);
+      ctx2d.fill();
+    }
+    ctx2d.globalAlpha = 1;
+    ctx2d.globalCompositeOperation = "source-over";
+  }
+
+  /* ================= intro timeline =================
+     0.0-0.9s  black sky, snowfall, camera tilts toward the ground
+     0.9-2.5s  particles gather across the snowy ground
+     2.5-5.6s  spiral rise, ring by ring, ribbons of coloured light wrap the tree
+     5.6-6.2s  camera settles upright, star flares
+     6.2-8.4s  screen darkens, golden Merry Christmas
+     8.4s+     title fades, controls fade in — the tree is yours            */
+  function introState(elapsed) {
+    if (introDone) return { intro: 1, veil: 0, title: 0, camYF: 0.50, tilt: tiltTarget, zoom: 1, entered: true };
+    var t = elapsed;
+    var intro;
+    if (t < 0.8) intro = lerp(0, 0.10, smooth(t / 0.8));
+    else if (t < 2.2) intro = lerp(0.10, 0.42, smooth((t - 0.8) / 1.4));
+    else if (t < 4.9) intro = lerp(0.42, 0.985, smooth((t - 2.2) / 2.7));
+    else intro = 1;
+    var camYF, camTilt, zoom;
+    if (t < 0.8) { var k1 = smooth(t / 0.8); camYF = lerp(0.60, 0.42, k1); camTilt = lerp(0.52, 0.36, k1); zoom = lerp(0.9, 0.98, k1); }
+    else if (t < 2.2) { var k2 = smooth((t - 0.8) / 1.4); camYF = lerp(0.42, 0.40, k2); camTilt = lerp(0.36, 0.30, k2); zoom = lerp(0.98, 1.0, k2); }
+    else if (t < 5.4) { var k3 = smooth((t - 2.2) / 3.2); camYF = lerp(0.40, 0.50, k3); camTilt = lerp(0.30, 0.06, k3); zoom = lerp(1.0, 1.03, k3); }
+    else { camYF = 0.50; camTilt = 0.06; zoom = lerp(1.03, 1, smooth((t - 5.4) / 1.0)); }
+    var veilO;
+    if (t < 0.8) veilO = lerp(0.97, 0.82, smooth(t / 0.8));
+    else if (t < 4.9) veilO = lerp(0.82, 0.06, smooth((t - 0.8) / 4.1));
+    else if (t < 5.6) veilO = lerp(0.06, 0.78, smooth((t - 4.9) / 0.7));
+    else if (t < 7.0) veilO = 0.78;
+    else veilO = lerp(0.78, 0, smooth((t - 7.0) / 0.8));
+    var titleO = 0;
+    if (t >= 5.25 && t < 7.0) titleO = smooth((t - 5.25) / 0.8);
+    else if (t >= 7.0) titleO = 1 - smooth((t - 7.0) / 0.7);
+    return {
+      intro: intro, veil: veilO, title: titleO,
+      camYF: camYF, tilt: camTilt, zoom: zoom,
+      entered: t >= 7.15
+    };
+  }
+  function finishIntro(skipped) {
+    if (introDone) return;
+    introDone = true;
+    veil.style.display = "none";
+    titleCard.style.display = "none";
+    var skip = $("skipBtn");
+    if (skip) skip.style.display = "none";
+    document.body.classList.add("entered");
+    if (mode === "intro") setMode("tree");
+    tilt = tiltTarget;
+    if (skipped) showToast("张开手掌，让圣诞树散成记忆球");
+  }
+  $("skipBtn").addEventListener("click", function () { finishIntro(true); });
+  if (reduced) {
+    introDone = true;
+    document.body.classList.add("entered");
+    veil.style.display = "none";
+    titleCard.style.display = "none";
+    $("skipBtn").style.display = "none";
+    mode = "tree";
+    tilt = tiltTarget;
+  }
+
+  /* ================= main loop ================= */
+  var lastFrameAt = performance.now(), fpsAccum = 0, fpsFrames = 0, fpsWindowStart = performance.now();
+  var lastVeilO = -1, lastTitleO = -1, lastQualityAt = 0, goodWindows = 0;
+  var glowSprite = null, coneGlowSprite = null;
+  var renderErrors = 0, lastRenderAt = performance.now();
+
+  var ballsVisible = false, ballLabelText = "";
+  function updateBalls(time, dt) {
+    var show = morph > 0.30 && mode !== "intro";
+    if (!show) {
+      if (ballsVisible) {
+        ballsVisible = false;
+        for (var h = 0; h < BALL_N; h++) {
+          ballEls[h].style.visibility = "hidden";
+          ballEls[h].style.opacity = "0";
+          ballEls[h].style.pointerEvents = "none";
+          ballEls[h]._pe = "none";
+        }
+        ballLabel.style.opacity = "0";
+      }
+      return;
+    }
+    ballsVisible = true;
+    var fade = smooth((morph - 0.30) / 0.55);
+    var rx = Math.min(W * 0.40, 440), ry = Math.min(H * 0.325, W * 0.60, 380);
+    var tiltX = 0.42, ctx_ = Math.cos(tiltX), stx = Math.sin(tiltX);
+    var co = Math.cos(orbitRot), so = Math.sin(orbitRot);
+    var bestScore = -1e9, bestIdx = selectedBall;
+    for (var n = 0; n < BALL_N; n++) {
+      var b = ballPos[n];
+      var x = b.x * co - b.z * so;
+      var z = b.x * so + b.z * co;
+      var y = b.y * ctx_ - z * stx;
+      var z2 = b.y * stx + z * ctx_;
+      b.sx = CX + x * rx;
+      b.sy = CY + y * ry + Math.sin(time * 0.9 + n * 1.7) * 5;
+      b.depth = z2;
+      b.scale = (0.58 + (z2 * 0.5 + 0.5) * 0.62) * (0.55 + fade * 0.45);
+      var score = z2 - Math.abs(x) * 0.55;
+      if (score > bestScore) { bestScore = score; bestIdx = n; }
+    }
+    if (mode === "orbit" && bestIdx !== selectedBall) {
+      ballEls[selectedBall].classList.remove("selected");
+      selectedBall = bestIdx;
+      ballEls[selectedBall].classList.add("selected");
+    }
+    // transform/opacity only: no layout, layers stay cached on the GPU
+    for (var m = 0; m < BALL_N; m++) {
+      var bp = ballPos[m], el = ballEls[m];
+      var isSel = m === selectedBall && mode === "orbit";
+      var dim = mode === "photo" ? (m === photoIndex ? 0.25 : 0.5) : 1;
+      var alpha = fade * (0.38 + (bp.depth * 0.5 + 0.5) * 0.62) * dim;
+      el.style.transform = "translate3d(" + bp.sx.toFixed(1) + "px," + bp.sy.toFixed(1)
+        + "px,0) translate(-50%,-50%) scale(" + (bp.scale * (isSel ? 1.14 : 1)).toFixed(3) + ")";
+      el.style.opacity = alpha.toFixed(3);
+      var zIdx = 10 + Math.round((bp.depth + 1) * 10);
+      if (el._z !== zIdx) { el._z = zIdx; el.style.zIndex = String(zIdx); }
+      var pe = (mode === "orbit" && bp.depth > -0.25 && alpha > 0.4) ? "auto" : "none";
+      if (el._pe !== pe) { el._pe = pe; el.style.pointerEvents = pe; }
+      var vis = alpha > 0.01 ? "visible" : "hidden";
+      if (el._vis !== vis) { el._vis = vis; el.style.visibility = vis; }
+    }
+    if (mode === "orbit") {
+      var sel = ballPos[selectedBall];
+      var label = photos[selectedBall].caption + " · 张开手掌打开";
+      if (label !== ballLabelText) { ballLabelText = label; ballLabel.textContent = label; }
+      ballLabel.style.opacity = fade.toFixed(3);
+      ballLabel.style.transform = "translate(-50%,0) translate3d(" + sel.sx.toFixed(1) + "px,"
+        + (sel.sy + ballBaseSize * sel.scale * 0.62 + 8).toFixed(1) + "px,0)";
+    } else if (ballLabelText !== "") {
+      ballLabelText = "";
+      ballLabel.style.opacity = "0";
+    }
+  }
+
+  function render(now) {
+    if (!W || !H) return;
+    var dt = clamp((now - lastRenderAt) / 1000, 0.001, 0.05);
+    lastRenderAt = now;
+    var time = (now - startTime) / 1000;
+    var st = introState(time);
+
+    if (!introDone) {
+      var vo = Math.round(st.veil * 160) / 160;
+      if (vo !== lastVeilO) { lastVeilO = vo; veil.style.opacity = String(vo); }
+      var to = Math.round(st.title * 160) / 160;
+      if (to !== lastTitleO) {
+        lastTitleO = to;
+        titleCard.style.opacity = String(to);
+        titleCard.style.transform = "scale(" + (0.96 + to * 0.04).toFixed(3) + ")";
+      }
+      if (st.entered) finishIntro(false);
+    }
+
+    morph += (morphTarget - morph) * (1 - Math.exp(-dt * 2.1));
+    if (Math.abs(morphTarget - morph) < 0.001) morph = morphTarget;
+
+    var handDriving = now < handActiveUntil;
+    if (!dragging && mode !== "intro") {
+      if (mode === "tree") {
+        rotY += rotVel; rotVel *= Math.pow(0.94, dt * 60);
+        rotY += dt * (reduced ? 0.015 : 0.07);
+      } else {
+        orbitRot += orbitVel * dt;
+        orbitVel *= Math.exp(-dt * 2.4);
+        if (!handDriving && Math.abs(orbitVel) < 0.05) {
+          orbitRot += dt * (mode === "photo" ? 0.035 : reduced ? 0.02 : 0.11);
+        }
+      }
+    }
+    tilt += ((mode === "intro" ? st.tilt : tiltTarget) - tilt) * (1 - Math.exp(-dt * 3.2));
+
+    var camCY = mode === "intro" ? H * st.camYF : CY;
+    var camScale = S * (mode === "intro" ? st.zoom : 1);
+    var camTilt = mode === "intro" ? st.tilt : tilt;
+
+    if (use2D) {
+      drawParticles2D(time, st.intro, camCY, camTilt, camScale);
+    } else if (glOK) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(U.uMorph, morph);
+      gl.uniform1f(U.uTime, time);
+      gl.uniform1f(U.uRotY, rotY);
+      gl.uniform1f(U.uOrbitRot, orbitRot);
+      gl.uniform1f(U.uTilt, camTilt);
+      gl.uniform1f(U.uScale, camScale);
+      gl.uniform1f(U.uPixelRatio, DPR);
+      gl.uniform1f(U.uIntro, st.intro);
+      gl.uniform2f(U.uCenter, CX, camCY);
+      gl.uniform2f(U.uResolution, W, H);
+      gl.uniform2f(U.uScatterScale,
+        clamp((W * 0.48) / (430 * camScale), 0.5, 2.8),
+        clamp((H * 0.43) / (430 * camScale), 0.5, 2.8));
+      gl.drawArrays(gl.POINTS, 0, Math.floor(TOTAL * drawFrac));
+    }
+
+    /* foreground */
+    fgCtx.clearRect(0, 0, W, H);
+    drawFireworks(time, dt);
+    if (morph < 0.92) {
+      // cone-shaped core glow: stacked soft discs whose radius follows the
+      // tree silhouette, so the wide lower half gets filled light instead
+      // of a round halo that leaves the base corners dark and sparse
+      if (!coneGlowSprite) {
+        coneGlowSprite = document.createElement("canvas");
+        coneGlowSprite.width = 384; coneGlowSprite.height = 640;
+        var cgx = coneGlowSprite.getContext("2d");
+        cgx.globalCompositeOperation = "lighter";
+        for (var disc = 0; disc <= 44; disc++) {
+          var dt2 = disc / 44;                       // 0 apex -> 1 base
+          var dy2 = 26 + dt2 * 588;
+          var dr = 14 + Math.pow(dt2, 0.92) * 168;
+          var dg = cgx.createRadialGradient(192, dy2, 0, 192, dy2, dr);
+          var da = 0.034 + dt2 * 0.052;
+          dg.addColorStop(0, "rgba(255,222,152," + da.toFixed(3) + ")");
+          dg.addColorStop(0.62, "rgba(246,196,83," + (da * 0.45).toFixed(3) + ")");
+          dg.addColorStop(1, "rgba(246,196,83,0)");
+          cgx.fillStyle = dg;
+          cgx.beginPath(); cgx.arc(192, dy2, dr, 0, Math.PI * 2); cgx.fill();
+        }
+      }
+      var coreGate = mode === "intro" ? smooth((st.intro - 0.38) / 0.4) : 1;
+      var coneW = 510 * camScale, coneH = 665 * camScale;
+      fgCtx.save();
+      fgCtx.globalCompositeOperation = "lighter";
+      fgCtx.globalAlpha = 0.72 * (1 - morph) * coreGate;
+      fgCtx.drawImage(coneGlowSprite, CX - coneW / 2, camCY - coneH / 2 + 8 * camScale, coneW, coneH);
+      fgCtx.restore();
+      fgCtx.globalAlpha = 1;
+    }
+    var ribbonReveal = mode === "intro" ? clamp01((st.intro - 0.30) / 0.62 * 1.25) : 1;
+    var ribbonAlpha = (mode === "intro" ? smooth((st.intro - 0.34) / 0.3) : 1) * (1 - morph * 0.92);
+    drawRibbons(time, ribbonReveal, ribbonAlpha, camCY, camTilt, camScale);
+    drawHangingGifts(ribbonReveal, 0.36 * (1 - morph * 0.95) * (mode === "intro" ? smooth((st.intro - 0.36) / 0.3) : 1), camCY, camTilt, camScale);
+    drawFilmRing(time, morph * (mode === "photo" ? 0.55 : 1));
+
+    // double-layer snowfall (heavier in the black-sky opening)
+    var snowAlpha = mode === "intro" && time < 2.2 ? 1.25 : 1;
+    var snowN = Math.floor(snow.length * snowFrac);
+    fgCtx.fillStyle = "#ffffff";
+    for (var layerIdx = 0; layerIdx < 2; layerIdx++) {
+      fgCtx.globalAlpha = clamp01((layerIdx === 0 ? 0.30 : 0.58) * snowAlpha);
+      fgCtx.beginPath();
+      for (var nIdx = 0; nIdx < snowN; nIdx++) {
+        var fl = snow[nIdx];
+        if ((layerIdx === 0) !== fl.far) continue;
+        if (layerIdx === 1 || fl.far) {
+          if (layerIdx === 0) {
+            fl.y += fl.v * dt; fl.drift += dt * 0.5;
+            if (fl.y > 1.02) { fl.y = -0.02; fl.x = Math.random(); }
+          } else if (!fl.far) {
+            fl.y += fl.v * dt; fl.drift += dt * 0.7;
+            if (fl.y > 1.02) { fl.y = -0.02; fl.x = Math.random(); }
+          }
+        }
+        var fx = (fl.x + Math.sin(fl.drift) * (fl.far ? 0.008 : 0.016)) * W, fy2 = fl.y * H;
+        fgCtx.moveTo(fx + fl.r, fy2);
+        fgCtx.arc(fx, fy2, fl.r, 0, Math.PI * 2);
+      }
+      fgCtx.fill();
+    }
+    fgCtx.globalAlpha = 1;
+
+    fgCtx.save();
+    fgCtx.globalCompositeOperation = "lighter";
+    var cubeGate = 0;
+    for (var cIdx = 0; cubeGate > 0.02 && cIdx < cubes.length; cIdx++) {
+      var cube = cubes[cIdx];
+      var bobY = Math.sin(time * 0.9 + cube.ph) * 12;
+      var cxx = CX + cube.x * S, cyy = CY + (cube.y + bobY) * S;
+      var cs2 = cube.s * S * (1 + Math.sin(time * 1.7 + cube.ph) * 0.10);
+      fgCtx.globalAlpha = Math.max(0, 0.13 + 0.10 * Math.sin(time * 1.3 + cube.ph) + morph * 0.10) * cubeGate;
+      fgCtx.fillStyle = cube.c;
+      fgCtx.beginPath(); rr(fgCtx, cxx - cs2 / 2, cyy - cs2 / 2, cs2, cs2, 5 * S); fgCtx.fill();
+    }
+    if (morph > 0.1) {
+      if (!glowSprite) {
+        glowSprite = document.createElement("canvas");
+        glowSprite.width = glowSprite.height = 256;
+        var gg = glowSprite.getContext("2d");
+        var cg = gg.createRadialGradient(128, 128, 0, 128, 128, 128);
+        cg.addColorStop(0, "rgba(255,220,150,.55)");
+        cg.addColorStop(1, "rgba(255,220,150,0)");
+        gg.fillStyle = cg;
+        gg.fillRect(0, 0, 256, 256);
+      }
+      var gd = 640 * S;
+      fgCtx.globalAlpha = 0.38 * morph;
+      fgCtx.drawImage(glowSprite, CX - gd / 2, CY - gd / 2, gd, gd);
+      fgCtx.globalAlpha = 1;
+    }
+    // golden bursts
+    for (var bIdx = bursts.length - 1; bIdx >= 0; bIdx--) {
+      var bp2 = bursts[bIdx];
+      bp2.life += dt;
+      if (bp2.life >= bp2.ttl) { bursts.splice(bIdx, 1); continue; }
+      bp2.x += bp2.vx * dt; bp2.y += bp2.vy * dt;
+      bp2.vx *= Math.exp(-dt * 2.2); bp2.vy = bp2.vy * Math.exp(-dt * 2.2) + 60 * dt;
+      fgCtx.globalAlpha = (1 - bp2.life / bp2.ttl) * 0.95;
+      fgCtx.fillStyle = bp2.c;
+      fgCtx.beginPath(); fgCtx.arc(bp2.x, bp2.y, bp2.r, 0, Math.PI * 2); fgCtx.fill();
+    }
+    fgCtx.restore();
+    fgCtx.globalAlpha = 1;
+
+    var starFlare = mode === "intro" ? smooth((st.intro - 0.9) / 0.1) * (time > 4.9 && time < 5.6 ? 1.7 : 1) : 1;
+    var starY = camCY + (-TREE_H / 2 - 36) * camScale + Math.sin(time * 1.6) * 3 * S;
+    drawStar(CX, starY, 16 * camScale * (1 + Math.sin(time * 2.2) * 0.08) * Math.min(starFlare, 1.45),
+      time, (1 - morph * 0.94) * (mode === "intro" ? smooth((st.intro - 0.88) / 0.12) : 1));
+    var giftAlpha = (mode === "intro" ? smooth((st.intro - 0.82) / 0.18) : 1) * (1 - morph / 0.85);
+    if (giftAlpha > 0.01) {
+      var baseY = camCY + 320 * camScale;
+      for (var gIdx = 0; gIdx < baseGifts.length; gIdx++) {
+        var bg2 = baseGifts[gIdx];
+        drawGiftBox(CX + bg2.x * 0.92 * camScale, baseY, bg2.w * 0.50 * camScale, bg2.h * 0.50 * camScale, bg2, clamp01(giftAlpha * 0.40));
+      }
+    }
+
+    updateBalls(time, dt);
+  }
+
+  function frame(now) {
+    try {
+      render(now);
+      renderErrors = 0;
+    } catch (err) {
+      renderErrors++;
+      if (renderErrors >= 3 && !use2D) enable2D();
+    }
+    var frameGap = now - lastFrameAt;
+    lastFrameAt = now;
+    if (document.hidden || frameGap > 400) {
+      fpsAccum = 0; fpsFrames = 0; fpsWindowStart = now;
+    } else {
+      fpsAccum += frameGap;
+      fpsFrames++;
+      if (now - fpsWindowStart > 900 && now - startTime > 700) {
+        var avgFps = fpsFrames * 1000 / Math.max(1, fpsAccum);
+        if (avgFps < 43 && qualityStep < QUALITY.length - 1 && now - lastQualityAt > 1300) {
+          qualityStep++;
+          lastQualityAt = now;
+          goodWindows = 0;
+          var q = QUALITY[qualityStep];
+          drawFrac = q.draw; snowFrac = q.snow; fgDetail = q.detail;
+          if (Math.min(window.devicePixelRatio || 1, q.dpr) < DPR - 0.01) applySize();
+        } else if (avgFps > 58.5 && qualityStep > ((IS_PHONE && LOW_END) ? 1 : 0)
+                   && now - lastQualityAt > 2600) {
+          if (++goodWindows >= 3) {
+            qualityStep--;
+            lastQualityAt = now;
+            goodWindows = 0;
+            var q2 = QUALITY[qualityStep];
+            drawFrac = q2.draw; snowFrac = q2.snow; fgDetail = q2.detail;
+            if (Math.min(window.devicePixelRatio || 1, q2.dpr) > DPR + 0.01) applySize();
+          }
+        } else if (avgFps <= 58.5) {
+          goodWindows = 0;
+        }
+        fpsAccum = 0; fpsFrames = 0; fpsWindowStart = now;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  updateChrome();
+  showPhoto(0, null);
+  applySize();
+  try { render(performance.now()); } catch (err) { enable2D(); try { render(performance.now()); } catch (err2) {} }
+  setTimeout(function () { try { render(performance.now()); } catch (err) {} }, 120);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
